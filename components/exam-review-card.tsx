@@ -239,6 +239,12 @@ export function ExamReviewCard({
   }
 
   /* ===== قبل البدء ===== */
+  const ghostBtn = "w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]";
+  // مقرر يحتاج أكثر من جزء كل يوم: نصارحها ونعرض المخارج
+  const bigScope = R.autoF > 20;
+  // المقترح يُثبَّت بتواريخه (ليعرف التذكير اليومي هدف كل يوم). fromEnd: تبدأ من نهاية المقرر
+  const startNow = (fromEnd: boolean) =>
+    save({ ...review, started: true, rev: fromEnd ? true : review.rev, fdates: Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, R.autoF])) });
   if (!review.started) {
     return (
       <>
@@ -251,28 +257,34 @@ export function ExamReviewCard({
             راجعي مقرركِ للاختبار على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
           </p>
           {R.scope && (
-            <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-xs font-bold text-plum-700">
-              مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
-              <span className="mt-1 block text-plum-800">المقترح: {facesOf(R.autoF)} كل يوم</span>
+            <div className="mt-2 flex items-start justify-between gap-2 rounded-xl bg-plum-50 px-3 py-2">
+              <p className="min-w-0 text-xs font-bold leading-relaxed text-plum-700">
+                مقرر اختباركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
+                <span className="mt-1 block text-plum-800">المقترح: {facesOf(R.autoF)} كل يوم</span>
+              </p>
+              <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-white px-2.5 py-1 font-kufi text-[11px] font-bold text-plum-700 shadow-sm">
+                ✏️ تعديل
+              </button>
+            </div>
+          )}
+          {R.scope && bigScope && (
+            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-relaxed text-amber-800">
+              مقرر اختباركِ كبير على الأيام الباقية (نحو {ar(Math.round(R.totalFaces / 20))} جزءاً). ابدئي به كما هو، أو ابدئي بآخر ما حفظتِه لأنه الأقرب للنسيان، أو
+              عدّلي مقرر اختباركِ إن كان أقلّ من هذا.
             </p>
           )}
           {R.scope ? (
             <>
-              <PrimaryBtn
-                className="mt-3"
-                onClick={() =>
-                  // المقترح يُثبَّت بتواريخه (ليعرف التذكير اليومي هدف كل يوم)
-                  save({ ...review, started: true, fdates: Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, R.autoF])) })
-                }
-              >
-                ابدئي بالمقترح
+              <PrimaryBtn className="mt-3" onClick={() => startNow(false)}>
+                {bigScope ? "أبدأ به كما هو" : "ابدئي بالمقترح"}
               </PrimaryBtn>
-              <button
-                type="button"
-                onClick={() => setSetupOpen(true)}
-                className="mt-2 w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
-              >
-                أرتّبها بنفسي
+              {bigScope && (
+                <button type="button" onClick={() => startNow(true)} className={`mt-2 ${ghostBtn}`}>
+                  أبدأ بالأضعف: من آخر ما حفظتُ
+                </button>
+              )}
+              <button type="button" onClick={() => setSetupOpen(true)} className={`mt-2 ${ghostBtn}`}>
+                {bigScope ? "أعدّل مقرر اختباري" : "أرتّبها بنفسي"}
               </button>
               <p className="mt-2 text-center text-[11px] text-silver-600">تستطيعين تعديل كل شيء لاحقاً من «عدّلي ترتيبي»</p>
             </>
@@ -422,9 +434,14 @@ export function ExamReviewCard({
           <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
         </div>
         {R.scope && (
-          <p className="mt-1 text-xs text-silver-600">
-            مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
-          </p>
+          <div className="mt-1 flex items-start justify-between gap-2">
+            <p className="min-w-0 text-xs leading-relaxed text-silver-600">
+              مقرر اختباركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
+            </p>
+            <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-cream px-2.5 py-0.5 font-kufi text-[11px] font-bold text-plum-700">
+              ✏️ تعديل
+            </button>
+          </div>
         )}
 
         {R.segs.length > 0 && (
@@ -1177,8 +1194,8 @@ function SetupSheet({
     <Sheet open onClose={onClose} title="رتّبي مراجعتكِ">
       {/* ١) المقرر */}
       <div className="rounded-2xl border border-cream-dark p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">📖 مقرركِ</p>
-        <p className="mt-1 text-[11px] text-silver-600">من حيث بدأتِ حفظكِ إلى آخر ما سمّعتِه. عدّليه إن لم يكن صحيحاً.</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">📖 مقرر اختباركِ</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-silver-600">كل محفوظكِ: من حيث بدأتِ إلى آخر ما سمّعتِه. إن كان اختباركِ أقلّ من هذا أو أكثر فعدّليه.</p>
         <p className="mt-2 text-xs font-bold text-plum-700">من</p>
         <div className="mt-1 grid grid-cols-2 gap-2">
           {surahSel(fs, (n) => {
