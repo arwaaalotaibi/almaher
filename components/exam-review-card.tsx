@@ -13,6 +13,7 @@ import {
   customFaces,
   customRanges,
   cutAt,
+  pidx,
   dateLabel,
   dayText,
   daysBetween,
@@ -161,6 +162,8 @@ export function ExamReviewCard({
   const [helpOpen, setHelpOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [pAct, setPAct] = useState<"full" | "part" | null>(null);
+  // ✋ «وقفتُ عند آية كذا» (بديل عدد الأوجه)
+  const [stopAt, setStopAt] = useState<P2 | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
@@ -346,7 +349,19 @@ export function ExamReviewCard({
   };
 
   /* --- مراجعة اليوم (قطعة بالأوجه) --- */
-  const pHi = next && pAct === "part" ? cutAt(next.lo, next.hi, partK, mode) : (next?.hi ?? 0);
+  const stopIdx = next && stopAt && stopAt.surah > 0 ? pidx(stopAt, mode) : -1;
+  const pHi =
+    next && pAct === "part"
+      ? stopIdx >= next.lo && stopIdx <= next.hi
+        ? stopIdx
+        : cutAt(next.lo, next.hi, partK, mode)
+      : (next?.hi ?? 0);
+  // سور القطعة بترتيب قراءتها، وآيات السورة المختارة داخل القطعة
+  const pSurahs: number[] = [];
+  if (next) for (let x = next.from.surah; mode === "asc" ? x <= next.to.surah : x >= next.to.surah; x += mode === "asc" ? 1 : -1) pSurahs.push(x);
+  const stopSurah = stopAt?.surah || (next ? posAt(pHi, mode).surah : 0);
+  const stopLo = next && stopSurah === next.from.surah ? next.from.ayah : 1;
+  const stopHi = next && stopSurah === next.to.surah ? next.to.ayah : (SURAH_AYAHS[stopSurah - 1] ?? 1);
   const applyPortion = (rating: Rating) => {
     if (!next || !pAct) return;
     save(markRange(review, mode, next.lo, pHi, rating, today));
@@ -448,6 +463,7 @@ export function ExamReviewCard({
                 type="button"
                 onClick={() => {
                   setPartK(Math.min(1, Math.max(0.5, next.faces - 0.5)));
+                  setStopAt(null);
                   setPAct("part");
                 }}
                 className={`mt-2 ${ghost}`}
@@ -602,11 +618,56 @@ export function ExamReviewCard({
               <div className="mt-4 rounded-2xl bg-cream p-3">
                 <p className="text-center font-kufi text-sm font-bold text-plum-800">كم وجهاً راجعتِ منها؟</p>
                 <div className="mt-2 flex items-center justify-center gap-3">
-                  <StepBtn onClick={() => setPartK((k) => Math.max(0.5, k - 0.5))}>−</StepBtn>
-                  <span className="min-w-28 text-center font-kufi text-base font-bold text-plum-800">{facesOf(partK)}</span>
-                  <StepBtn onClick={() => setPartK((k) => Math.min(Math.max(0.5, next.faces - 0.5), k + 0.5))}>+</StepBtn>
+                  <StepBtn
+                    onClick={() => {
+                      setStopAt(null);
+                      setPartK((k) => Math.max(0.5, k - 0.5));
+                    }}
+                  >
+                    −
+                  </StepBtn>
+                  <span className={`min-w-28 text-center font-kufi text-base font-bold ${stopAt ? "text-silver-500" : "text-plum-800"}`}>
+                    {facesOf(stopAt ? Math.round(rangeFaces(next.from, posAt(pHi, mode), mode) * 4) / 4 : partK)}
+                  </span>
+                  <StepBtn
+                    onClick={() => {
+                      setStopAt(null);
+                      setPartK((k) => Math.min(Math.max(0.5, next.faces - 0.5), k + 0.5));
+                    }}
+                  >
+                    +
+                  </StepBtn>
                 </div>
-                <p className="mt-2 text-center text-xs text-plum-700">وقفتِ عند: {rangeLabel(next.from, posAt(pHi, mode))}</p>
+                <p className="mt-3 text-center text-xs font-bold text-plum-700">أو اختاري آخر آية راجعتِها</p>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <select
+                    className={inputCls}
+                    value={stopSurah}
+                    onChange={(e) => {
+                      const su = Number(e.target.value);
+                      // أول اختيار للسورة: آخر آية منها داخل القطعة
+                      setStopAt({ surah: su, ayah: su === next.to.surah ? next.to.ayah : (SURAH_AYAHS[su - 1] ?? 1) });
+                    }}
+                  >
+                    {pSurahs.map((n) => (
+                      <option key={n} value={n}>
+                        {SURAHS[n - 1]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className={inputCls}
+                    value={posAt(pHi, mode).surah === stopSurah ? posAt(pHi, mode).ayah : stopHi}
+                    onChange={(e) => setStopAt({ surah: stopSurah, ayah: Number(e.target.value) })}
+                  >
+                    {Array.from({ length: Math.max(1, stopHi - stopLo + 1) }, (_, i) => stopLo + i).map((n) => (
+                      <option key={n} value={n}>
+                        آية {ar(n)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="mt-2 text-center text-xs text-plum-700">راجعتِ: {rangeLabel(next.from, posAt(pHi, mode))}</p>
               </div>
             )}
             <p className="mt-4 text-center font-kufi text-sm font-bold text-plum-800">كيف كان حفظكِ؟</p>
@@ -1033,6 +1094,8 @@ function SetupSheet({
   const [fa, setFa] = useState(init?.from.ayah ?? 1);
   const [ts, setTs] = useState(init?.to.surah ?? 0);
   const [ta, setTa] = useState(init?.to.ayah ?? 1);
+  // ↕️ من أين تبدأ: بداية المقرر أو نهايته
+  const [rev, setRev] = useState(review.rev === true);
   const list = useMemo(() => reviewDates(today, exam), [today, exam]);
   // أوجه كل يوم بتاريخه — null = المقترح
   const [vals, setVals] = useState<Record<string, number> | null>(() => {
@@ -1050,8 +1113,8 @@ function SetupSheet({
   const faces = scope ? scopeFaces(scope) : 0;
   // حالة المسوّدة: المقرر المختار مع ما رُوجع (لحساب ما بقي والمقترح)
   const RD = useMemo(
-    () => (scope ? resolve({ ...review, scope, fdates: undefined }, auto, today) : null),
-    [scope, review, auto, today]
+    () => (scope ? resolve({ ...review, scope, fdates: undefined, rev }, auto, today) : null),
+    [scope, review, auto, today, rev]
   );
   const sug = RD?.autoF ?? 1;
   const goalOf = (iso: string) => {
@@ -1084,6 +1147,7 @@ function SetupSheet({
       scope: isAuto ? undefined : scope,
       fdates: Object.fromEntries(list.map((iso) => [iso, goalOf(iso)])),
       m: mode,
+      rev,
       done: flip ? [] : review.done,
     });
     onClose();
@@ -1152,7 +1216,29 @@ function SetupSheet({
         )}
       </div>
 
-      {/* ٢) أوجه كل يوم */}
+      {/* ٢) من أين تبدأ */}
+      <div className="mt-3 rounded-2xl border border-cream-dark p-3">
+        <p className="font-kufi text-sm font-bold text-plum-800">↕️ من أين تبدئين؟</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {[
+            { v: false, t: "من بداية مقرري", d: scope ? surahName(scope.from.surah) : "" },
+            { v: true, t: "من نهايته", d: scope ? surahName(scope.to.surah) : "" },
+          ].map((o) => (
+            <button
+              key={String(o.v)}
+              type="button"
+              onClick={() => setRev(o.v)}
+              className={`rounded-xl border px-2 py-2 text-center transition ${rev === o.v ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
+            >
+              <span className="block font-kufi text-sm font-bold">{o.t}</span>
+              {o.d && <span className={`mt-0.5 block text-[11px] ${rev === o.v ? "text-white/85" : "text-silver-600"}`}>تبدئين من سورة {o.d}</span>}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-silver-600">نهاية مقرركِ هي آخر ما حفظتِه، ويحسن أن تبدئي به إن كان أضعف عندكِ.</p>
+      </div>
+
+      {/* ٣) أوجه كل يوم */}
       <div className="mt-3 rounded-2xl border border-cream-dark p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="font-kufi text-sm font-bold text-plum-800">🗓️ كم وجهاً تراجعين كل يوم؟</p>

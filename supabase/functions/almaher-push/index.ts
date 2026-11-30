@@ -9,8 +9,8 @@
 //                             بعد اعتماد سجلّ اللقاء: تشجيع للحاضرة بما سمّعته، ورسالة متدرّجة للغائبة
 //   { kind: "reminders" }     تذكير «لقاؤكِ غداً» لطالبات حلقات الغد — يُستدعى من
 //                             المجدول (pg_cron) مع الترويسة x-cron-secret
-//   { kind: "review_reminders" }  🏁 مراجعة الاختبار — ٧ م يومياً من المجدول: لمن لم تُتمّ أوجه
-//                             يومها في «مراجعتي» (أو لم تبدأ بعد)، من قبل الاختبار بـ٤٥ يوماً
+//   { kind: "review_reminders" }  🏁 مراجعة الاختبار — ٧ م يومياً من المجدول: لمن بدأت «مراجعتي» ولم
+//                             تُتمّ أوجه يومها، من قبل الاختبار بـ٤٥ يوماً
 //   ——— المعلّمات (v16: almaher_push_subs.teacher_id) ———
 //   { kind: "teacher_test" }  إشعار تجريبي لأجهزة المعلّمة صاحبة الجلسة
 //   { kind: "teacher_direct", teacher_id, body, title? }  رسالة من الإدارة لمعلّمة (جلسة إدارة)
@@ -305,24 +305,19 @@ Deno.serve(async (req) => {
         | { exam?: string; started?: boolean; fdates?: Record<string, number>; log?: Record<string, { f?: number }> }
         | undefined;
       const mine = b && b.exam === info.exam && b.started ? b : null;
-      let text = "";
+      // من لم تبدأ مراجعتها لا تُذكَّر (الإدارة تعلن الميزة أولاً) — التذكير لمن بدأت ولم تُتمّ هدف يومها
       if (!mine) {
-        // لم تبدأ: تذكير كل ثلاثة أيام، ثم يومياً في آخر ثلاثة
-        if (info.left > 3 && info.left % 3 !== 0) {
-          skipped++;
-          continue;
-        }
-        text = "افتحي «مراجعتي» ورتّبي مراجعتكِ للاختبار بضغطة واحدة";
-      } else {
-        const goal = Number(mine.fdates?.[iso]);
-        const doneF = Math.round((Number(mine.log?.[iso]?.f) || 0) * 4) / 4;
-        // بلا هدف محدَّد لهذا اليوم، أو يوم راحة، أو أتمّت هدفها: لا تذكير
-        if (!Number.isFinite(goal) || goal <= 0 || doneF >= goal - 0.01) {
-          skipped++;
-          continue;
-        }
-        text = doneF > 0 ? `هدف اليوم ${facesText(goal)} وراجعتِ ${facesText(doneF)}، أكملي ما بقي 💪` : `هدف اليوم ${facesText(goal)}، ابدئي ولو بوجه واحد 💪`;
+        skipped++;
+        continue;
       }
+      const goal = Number(mine.fdates?.[iso]);
+      const doneF = Math.round((Number(mine.log?.[iso]?.f) || 0) * 4) / 4;
+      // بلا هدف محدَّد لهذا اليوم، أو يوم راحة، أو أتمّت هدفها: لا تذكير
+      if (!Number.isFinite(goal) || goal <= 0 || doneF >= goal - 0.01) {
+        skipped++;
+        continue;
+      }
+      const text = doneF > 0 ? `هدف اليوم ${facesText(goal)} وراجعتِ ${facesText(doneF)}، أكملي ما بقي 💪` : `هدف اليوم ${facesText(goal)}، ابدئي ولو بوجه واحد 💪`;
       const r = await sendTo([s], {
         title: info.left === 1 ? "🏁 اختباركِ غداً" : `🏁 باقي ${dayText(info.left)} على الاختبار`,
         body: text,

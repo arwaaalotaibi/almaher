@@ -67,6 +67,8 @@ export interface ReviewState {
   fdates?: Record<string, number>;
   /** خريطة المقرر: ربع · حزب (الافتراضي) · جزء — طريقة عرض فقط */
   mapUnit?: MapUnit;
+  /** ↕️ تبدأ المراجعة من نهاية المقرر (الأقرب حفظاً) بدل بدايته */
+  rev?: boolean;
 }
 
 export const emptyReview = (exam: string): ReviewState => ({ v: 1, exam, u: 0, done: [], log: {} });
@@ -371,6 +373,7 @@ export interface Resolved {
   leftFaces: number; // أوجه لم تُراجَع
   intervals: (Interval & { lo: number; hi: number })[]; // ما رُوجع داخل المقرر
   mapUnit: MapUnit;
+  rev: boolean; // تبدأ من نهاية المقرر
   totalFaces: number;
   doneFaces: number;
   pct: number;
@@ -443,6 +446,7 @@ export function resolve(st: ReviewState, auto: ReviewScope | null, today: string
     leftFaces,
     intervals,
     mapUnit: (size === "rub" || size === "juz" ? size : "hizb") as MapUnit,
+    rev: st.rev === true,
     totalFaces,
     doneFaces,
     pct: pctOf(sts, gaps.length),
@@ -732,6 +736,29 @@ export function takeFaces(start: number, end: number, target: number, mode: RMod
   return { lo: start, hi, faces: fBetween(start, hi, mode) };
 }
 
+/** كـ takeFaces لكن من النهاية: قطعة بمقدار target تنتهي عند end ولا تسبق start.
+    تُمدّ إلى أول السورة إن بقي قبلها قليل */
+export function takeFacesBack(start: number, end: number, target: number, mode: RMode): { lo: number; hi: number; faces: number } {
+  const t = Math.max(0.25, target);
+  // أكبر lo يبلغ عنده المقدار (الأوجه تتناقص كلما كبر lo)
+  let a = start;
+  let b = end;
+  while (a < b) {
+    const mid = Math.ceil((a + b) / 2);
+    if (fBetween(mid, end, mode) >= t - 1e-6) a = mid;
+    else b = mid - 1;
+  }
+  let lo = a;
+  const slack = Math.max(0.5, t * 0.25);
+  if (lo > start) {
+    const p = posAt(lo, mode);
+    const sStart = Math.max(start, lo - (p.ayah - 1));
+    if (sStart < lo && fBetween(sStart, lo - 1, mode) <= slack) lo = sStart;
+  }
+  if (lo > start && fBetween(start, lo - 1, mode) <= slack) lo = start;
+  return { lo, hi: end, faces: fBetween(lo, end, mode) };
+}
+
 export interface Portion {
   lo: number;
   hi: number;
@@ -746,8 +773,8 @@ export function nextPortion(R: Resolved, today: string, target: number): Portion
   if (!R.scope) return null;
   const mode = R.mode;
   if (R.gaps.length) {
-    const [a, b] = R.gaps[0];
-    const t = takeFaces(a, b, target, mode);
+    const [a, b] = R.rev ? R.gaps[R.gaps.length - 1] : R.gaps[0];
+    const t = R.rev ? takeFacesBack(a, b, target, mode) : takeFaces(a, b, target, mode);
     return { ...t, from: posAt(t.lo, mode), to: posAt(t.hi, mode), kind: "new" };
   }
   const again = R.intervals
@@ -775,22 +802,28 @@ export interface PlanDayF {
 export function planFaces(R: Resolved, goalF: (iso: string) => number, today: string, exam: string, doneToday = 0): PlanDayF[] {
   const mode = R.mode;
   const gaps = R.gaps.map(([a, b]) => [a, b] as [number, number]);
-  let gi = 0;
+  // من البداية: نأخذ من أول فجوة فصاعداً. من النهاية: من آخر فجوة فنازلاً
+  let gi = R.rev ? gaps.length - 1 : 0;
+  const left = () => (R.rev ? gi >= 0 : gi < gaps.length);
   return reviewDates(today, exam).map((iso, i) => {
     const goal = Math.max(0, goalF(iso) || 0);
     let need = i === 0 ? Math.max(0, goal - doneToday) : goal;
     const pieces: { lo: number; hi: number; faces: number }[] = [];
     let guard = 0;
-    while (need >= 0.25 && gi < gaps.length && guard++ < 60) {
+    while (need >= 0.25 && left() && guard++ < 60) {
       const [a, b] = gaps[gi];
-      const t = takeFaces(a, b, need, mode);
+      const t = R.rev ? takeFacesBack(a, b, need, mode) : takeFaces(a, b, need, mode);
       pieces.push(t);
       need -= t.faces;
-      if (t.hi >= b) gi++;
+      if (R.rev) {
+        if (t.lo <= a) gi--;
+        else gaps[gi] = [a, t.lo - 1];
+      } else if (t.hi >= b) gi++;
       else gaps[gi] = [t.hi + 1, b];
     }
+    pieces.sort((x, y) => x.lo - y.lo);
     const faces = Math.round(pieces.reduce((x, p) => x + p.faces, 0) * 4) / 4;
-    return { iso, goal, pieces, faces, second: goal > 0 && pieces.length === 0 && gi >= gaps.length };
+    return { iso, goal, pieces, faces, second: goal > 0 && pieces.length === 0 && !left() };
   });
 }
 /** وصف قطع يوم: المتّصلة تُدمج «من … إلى …» */
