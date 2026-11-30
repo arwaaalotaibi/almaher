@@ -606,7 +606,7 @@ export function ExamReviewCard({
         <HelpLink onClick={() => setHelpOpen(true)} />
       </div>
 
-      {planOpen && <PlanSheet plan={plan} mode={mode} today={today} onClose={() => setPlanOpen(false)} />}
+      {planOpen && <PlanSheet plan={plan} mode={mode} today={today} doneToday={doneOn(R, today)} doneFaces={doneF} onClose={() => setPlanOpen(false)} />}
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
 
       {/* 🌟 إتمام المقرر */}
@@ -795,17 +795,43 @@ export function ExamReviewCard({
 }
 
 /* ================== 📋 خطة المراجعة ================== */
-function dayWhat(d: PlanDayF | undefined, mode: "asc" | "surahDesc"): string {
-  if (!d || d.goal <= 0) return "";
-  return d.pieces.length ? piecesLabel(d.pieces, mode) : d.second ? "المراجعة الثانية: الأضعف أولاً" : "";
+/** ما رُوجع اليوم (مدَيات على المسار) — ليظهر يوم «اليوم» من حيث بدأت لا ممّا بقي فقط */
+function doneOn(R: Resolved | null, day: string): { lo: number; hi: number }[] {
+  return R ? R.intervals.filter((e) => e.d === day).map((e) => ({ lo: e.lo, hi: e.hi })) : [];
 }
-function PlanSheet({ plan, mode, today, onClose }: { plan: PlanDayF[]; mode: "asc" | "surahDesc"; today: string; onClose: () => void }) {
+/** وصف يوم. done: ما رُوجع فيه فعلاً (لليوم الحالي) فيُضمّ إلى ما بقي منه */
+function dayWhat(d: PlanDayF | undefined, mode: "asc" | "surahDesc", done: { lo: number; hi: number }[] = []): string {
+  if (!d) return "";
+  const all = [...done, ...(d.goal > 0 ? d.pieces : [])].sort((x, y) => x.lo - y.lo);
+  if (all.length) return piecesLabel(all, mode);
+  if (d.goal <= 0) return "";
+  return d.second ? "المراجعة الثانية: الأضعف أولاً" : "";
+}
+function PlanSheet({
+  plan,
+  mode,
+  today,
+  doneToday,
+  doneFaces,
+  onClose,
+}: {
+  plan: PlanDayF[];
+  mode: "asc" | "surahDesc";
+  today: string;
+  doneToday: { lo: number; hi: number }[];
+  doneFaces: number;
+  onClose: () => void;
+}) {
   return (
     <Sheet open onClose={onClose} title="📋 خطة مراجعتي">
       <p className="text-xs leading-relaxed text-silver-600">ماذا تراجعين كل يوم من اليوم إلى الاختبار. والخطة تتعدّل وحدها كلما راجعتِ أكثر أو أقل.</p>
       <div className="mt-3 grid gap-1.5">
         {plan.map((d) => {
-          const what = d.goal <= 0 ? "راحة" : dayWhat(d, mode) || "أتممتِ هدف هذا اليوم ✅";
+          const isToday = d.iso === today;
+          const label = dayWhat(d, mode, isToday ? doneToday : []);
+          const what = label || (d.goal <= 0 ? "راحة" : "أتممتِ هدف هذا اليوم ✅");
+          // اليوم: ما رُوجع + ما بقي
+          const amount = isToday ? Math.round((doneFaces + d.faces) * 4) / 4 : d.pieces.length ? d.faces : d.goal;
           return (
             <div key={d.iso} className={`rounded-xl px-3 py-2 ${d.iso === today ? "border border-plum-200 bg-plum-50" : "bg-cream"}`}>
               <div className="flex items-center justify-between gap-2">
@@ -813,9 +839,15 @@ function PlanSheet({ plan, mode, today, onClose }: { plan: PlanDayF[]; mode: "as
                   {dateLabel(d.iso)}
                   {d.iso === today && <span className="mr-1.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
                 </span>
-                <span className="shrink-0 font-kufi text-xs font-bold text-silver-600">{d.goal > 0 ? facesOf(d.pieces.length ? d.faces : d.goal) : ""}</span>
+                <span className="shrink-0 font-kufi text-xs font-bold text-silver-600">{amount > 0 ? facesOf(amount) : ""}</span>
               </div>
-              <p className={`mt-0.5 text-xs leading-relaxed ${d.goal > 0 ? "text-plum-700" : "text-silver-500"}`}>{what}</p>
+              <p className={`mt-0.5 text-xs leading-relaxed ${d.goal > 0 || label ? "text-plum-700" : "text-silver-500"}`}>{what}</p>
+              {isToday && doneFaces > 0 && (
+                <p className="mt-0.5 text-[11px] font-bold text-emerald-700">
+                  راجعتِ منها {facesOf(doneFaces)}
+                  {d.faces > 0 ? ` · بقي ${facesOf(d.faces)}` : " ✅"}
+                </p>
+              )}
             </div>
           );
         })}
@@ -1271,7 +1303,7 @@ function SetupSheet({
         <div className="mt-2 divide-y divide-cream">
           {list.map((iso) => {
             const v = goalOf(iso);
-            const what = dayWhat(planOf.get(iso), RD?.mode ?? "asc");
+            const what = dayWhat(planOf.get(iso), RD?.mode ?? "asc", iso === today ? doneOn(RD, today) : []);
             return (
               <div key={iso} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="min-w-0">
@@ -1280,6 +1312,7 @@ function SetupSheet({
                     {iso === today && <span className="mr-1.5 rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
                   </span>
                   {what && <span className="mt-0.5 block text-[11px] leading-relaxed text-plum-700">{what}</span>}
+                  {iso === today && doneToday > 0 && <span className="block text-[11px] font-bold text-emerald-700">راجعتِ منها {facesOf(doneToday)}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <StepBtn onClick={() => setDay(iso, -1)} disabled={v <= 0}>
