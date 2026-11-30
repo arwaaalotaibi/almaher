@@ -73,7 +73,15 @@ function wardPieces(r: { from: Pos; to: Pos }, unit: Unit): Piece[] {
 
 /** 🎧 مسمّعي: تحفيظ الورد بالاستماع والتكرار — يعرف وردك القادم تلقائياً.
     يُعرض في تبويب «مسمّعي» بصفحة الطالبة، وفي صفحة /memorize */
-export function MemorizePanel() {
+export function MemorizePanel({
+  initial,
+  onBack,
+}: {
+  /** 🏁 مقطع من «مراجعتي» يُفتح مباشرة في «أختار» (n يتغيّر مع كل فتح) */
+  initial?: { from: Pos; to: Pos; n: number } | null;
+  /** العودة إلى «مراجعتي» لتقييم المقطع */
+  onBack?: () => void;
+} = {}) {
   const { students, recitations, halaqas } = useApp();
   const hydrated = useHydrated();
   const [myId, setMyId] = useState<string | null>(null);
@@ -117,6 +125,17 @@ export function MemorizePanel() {
       setPreset(partOn(me.plan, "tathbit") ? "tathbit" : partOn(me.plan, "murajaah") ? "muraja" : "custom");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id]);
+  // 🏁 مقطع قادم من «مراجعتي»: يُفتح كما هو
+  useEffect(() => {
+    if (!initial) return;
+    setPreset("custom");
+    setCFrom(initial.from);
+    setCTo(initial.to);
+    setPieceIdx(0);
+    setStartAt(null);
+    setFound(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial?.n]);
   const halaqa = me ? halaqas.find((h) => h.id === me.halaqaId) : undefined;
   const prog = useMemo(
     () => (me ? computeProgress(me, recitations, halaqa) : null),
@@ -234,6 +253,15 @@ export function MemorizePanel() {
 
   return (
     <div>
+      {initial && onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-plum-200 bg-plum-50 py-2.5 font-kufi text-sm font-bold text-plum-700 active:scale-[0.99]"
+        >
+          🏁 رجوع إلى مراجعتي لتقييم المقطع
+        </button>
+      )}
       {/* 🔍 البحث */}
       <form onSubmit={runSearch} className="mb-3 flex gap-1.5">
         <input

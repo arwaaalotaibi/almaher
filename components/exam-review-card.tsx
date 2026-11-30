@@ -18,6 +18,7 @@ import {
   dateLabel,
   dayText,
   daysBetween,
+  downgrade,
   emptyReview,
   examReviewActive,
   facesOf,
@@ -25,7 +26,9 @@ import {
   isoOf,
   markCustom,
   markReviewed,
+  mushafSpan,
   partialEnd,
+  pickQuestion,
   posAt,
   queue,
   rangeLabel,
@@ -38,6 +41,7 @@ import {
   streak,
   validScope,
   weekdayOf,
+  type QuizPick,
   type Rating,
   type Resolved,
   type ReviewScope,
@@ -45,6 +49,8 @@ import {
   type SegStatus,
   type SizeKey,
 } from "@/lib/exam-review";
+import { fetchWardAyahs, type WardAyah } from "@/lib/quran-audio";
+import { surahName } from "@/lib/mushaf";
 import { PrimaryBtn, Sheet, inputCls } from "./ui";
 
 const ar = (n: number) => n.toLocaleString("ar-EG", { maximumFractionDigits: 2 });
@@ -138,14 +144,18 @@ export function ExamReviewCard({
   studentId,
   halaqa,
   prog,
+  onListen,
 }: {
   studentId: string;
   halaqa: Halaqa | undefined;
   prog: Pick<Progress, "desc" | "nextHifzFrom" | "hasData">;
+  /** 🎧 فتح مقطع في «مسمّعي» (بترتيب المصحف) */
+  onListen?: (from: P2, to: P2) => void;
 }) {
   const exam = halaqa?.examDate ?? "";
   const [today, setToday] = useState("");
   const [review, setReview] = useState<ReviewState | null>(null);
+  const [quizOpen, setQuizOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
   const [partK, setPartK] = useState(1);
@@ -369,6 +379,18 @@ export function ExamReviewCard({
                 وقفتُ قبل نهايته
               </button>
             )}
+            {onListen && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sp = mushafSpan(remOf(next).a, next.seg.to, mode);
+                  onListen(sp.from, sp.to);
+                }}
+                className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4 transition active:scale-[0.98]"
+              >
+                🎧 افتحيه في مسمّعي
+              </button>
+            )}
           </div>
         ) : (
           R.segs.length > 0 && (
@@ -385,6 +407,15 @@ export function ExamReviewCard({
             className="mt-2 w-full rounded-xl border border-dashed border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
           >
             📝 راجعتُ مقطعاً من اختياري
+          </button>
+        )}
+        {R.segs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setQuizOpen(true)}
+            className="mt-2 w-full rounded-xl border border-amber-200 bg-amber-50 py-2.5 font-kufi text-sm font-bold text-amber-800 transition active:scale-[0.98]"
+          >
+            🎲 اختبري نفسكِ
           </button>
         )}
 
@@ -471,6 +502,19 @@ export function ExamReviewCard({
                     وقفتُ قبل نهايته
                   </button>
                 )}
+                {onListen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sp = mushafSpan(cur.seg.from, cur.seg.to, mode);
+                      setAct(null);
+                      onListen(sp.from, sp.to);
+                    }}
+                    className="w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4"
+                  >
+                    🎧 افتحيه في مسمّعي
+                  </button>
+                )}
               </div>
             )}
 
@@ -512,6 +556,16 @@ export function ExamReviewCard({
       </Sheet>
 
       {setupOpen && <SetupSheet review={review} auto={auto} today={today} exam={exam} onClose={() => setSetupOpen(false)} onSave={save} />}
+      {quizOpen && (
+        <QuizSheet
+          R={R}
+          onClose={() => setQuizOpen(false)}
+          onResult={(segI, res) => {
+            const seg = R.segs[segI];
+            if (seg && res !== "ok") save(downgrade(review, mode, seg, res === "no" ? "r" : "y"));
+          }}
+        />
+      )}
       {customOpen && (
         <CustomSheet
           R={R}
@@ -528,6 +582,127 @@ export function ExamReviewCard({
         />
       )}
     </>
+  );
+}
+
+/* ================== 🎲 اختبري نفسكِ ================== */
+function QuizSheet({
+  R,
+  onClose,
+  onResult,
+}: {
+  R: Resolved;
+  onClose: () => void;
+  onResult: (seg: number, res: "ok" | "mid" | "no") => void;
+}) {
+  const [q, setQ] = useState<{ pick: QuizPick; ayahs: WardAyah[] } | null>(null);
+  const [err, setErr] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [shown, setShown] = useState(false);
+  const [tally, setTally] = useState({ ok: 0, total: 0 });
+  const turn = useRef(0);
+
+  const load = () => {
+    const pick = pickQuestion(R);
+    const mine = ++turn.current;
+    setShown(false);
+    setErr(false);
+    if (!pick) {
+      setQ(null);
+      setBusy(false);
+      return;
+    }
+    setBusy(true);
+    fetchWardAyahs(pick.pos, { surah: pick.pos.surah, ayah: pick.until })
+      .then((ayahs) => {
+        if (mine !== turn.current) return;
+        if (ayahs.length < 2) throw new Error("short");
+        setQ({ pick, ayahs });
+        setBusy(false);
+      })
+      .catch(() => {
+        if (mine !== turn.current) return;
+        setErr(true);
+        setBusy(false);
+      });
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const answer = (res: "ok" | "mid" | "no") => {
+    if (!q) return;
+    setTally((t) => ({ ok: t.ok + (res === "ok" ? 1 : 0), total: t.total + 1 }));
+    onResult(q.pick.seg, res);
+    load();
+  };
+
+  return (
+    <Sheet open onClose={onClose} title="🎲 اختبري نفسكِ">
+      {tally.total > 0 && (
+        <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">
+          أجبتِ {ar(tally.total)} · الصحيح منها {ar(tally.ok)}
+        </p>
+      )}
+      {busy ? (
+        <p className="py-10 text-center text-sm font-bold text-silver-600">جارٍ تجهيز السؤال…</p>
+      ) : err ? (
+        <div className="py-6 text-center">
+          <p className="text-sm font-bold text-amber-800">تعذّر تحميل الآيات. تأكدي من اتصالكِ بالإنترنت.</p>
+          <PrimaryBtn className="mt-3" onClick={load}>
+            حاولي مرة أخرى
+          </PrimaryBtn>
+        </div>
+      ) : !q ? (
+        <p className="py-8 text-center text-sm font-bold text-silver-600">لا يوجد في مقرركِ ما يكفي لسؤال.</p>
+      ) : (
+        <div>
+          <p className="text-center text-xs font-bold text-silver-600">
+            سورة {surahName(q.pick.pos.surah)} · أكملي من قوله تعالى
+          </p>
+          <p className="mt-2 rounded-2xl bg-cream px-4 py-4 text-center font-body text-2xl font-medium leading-[2.2] text-ink" dir="rtl">
+            {q.ayahs[0].text} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(q.ayahs[0].ayah)}</span>
+          </p>
+          {!shown ? (
+            <>
+              <p className="mt-3 text-center text-xs leading-relaxed text-plum-700">سمّعي ما بعدها من حفظكِ، ثم اكشفي التكملة وقارني.</p>
+              <PrimaryBtn className="mt-3" onClick={() => setShown(true)}>
+                اكشفي التكملة
+              </PrimaryBtn>
+              <button type="button" onClick={load} className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-silver-600">
+                سؤال آخر
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 font-body text-xl font-medium leading-[2.2] text-ink" dir="rtl">
+                {q.ayahs.slice(1).map((a) => (
+                  <span key={a.ayah}>
+                    {a.text} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(a.ayah)}</span>{" "}
+                  </span>
+                ))}
+              </p>
+              <p className="mt-4 text-center font-kufi text-sm font-bold text-plum-800">كيف كانت تكملتكِ؟</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <button type="button" onClick={() => answer("ok")} className="rounded-2xl border border-emerald-200 bg-emerald-50 px-1 py-3 font-kufi text-sm font-bold text-emerald-800 active:scale-95">
+                  <span className="block text-lg">✅</span>أكملتُها
+                </button>
+                <button type="button" onClick={() => answer("mid")} className="rounded-2xl border border-amber-200 bg-amber-50 px-1 py-3 font-kufi text-sm font-bold text-amber-800 active:scale-95">
+                  <span className="block text-lg">🟡</span>تعثّرتُ
+                </button>
+                <button type="button" onClick={() => answer("no")} className="rounded-2xl border border-red-200 bg-red-50 px-1 py-3 font-kufi text-sm font-bold text-red-800 active:scale-95">
+                  <span className="block text-lg">🔴</span>لم أتذكّر
+                </button>
+              </div>
+              <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
+                إن تعثّرتِ أو لم تتذكّري، يعود مقطعها لكِ في مراجعتكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }
 

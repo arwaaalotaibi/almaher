@@ -492,3 +492,68 @@ export function examReviewActive(exam: string | undefined, today: string): boole
   const left = daysBetween(today, exam);
   return left >= 0 && left <= SHOW_DAYS_BEFORE;
 }
+
+/* ===== 🎧 فتح المقطع في «مسمّعي» ===== */
+/** مدى بترتيب المصحف يغطّي المقطع (النازل بالسور قد يتجاوز أطرافه قليلاً إلى تمام السورة) */
+export function mushafSpan(a: Pos, b: Pos, mode: RMode): { from: Pos; to: Pos } {
+  if (mode === "asc" || a.surah === b.surah) {
+    return mushafBefore(a, b) ? { from: a, to: b } : { from: b, to: a };
+  }
+  // نازل: a في سورة أعلى رقماً، b في سورة أدنى
+  return { from: { surah: b.surah, ayah: 1 }, to: { surah: a.surah, ayah: lastAyah(a.surah) } };
+}
+
+/* ===== 🎲 اختبري نفسكِ ===== */
+export interface QuizPick {
+  seg: number; // فهرس المقطع
+  pos: Pos; // الآية المعروضة
+  until: number; // آخر آية تُكشف في التكملة (في السورة نفسها)
+}
+/** آخر آية من السورة داخل المقرر */
+function lastInScope(sc: ReviewScope, surah: number): number {
+  return surah === sc.to.surah ? Math.min(sc.to.ayah, lastAyah(surah)) : lastAyah(surah);
+}
+/** سؤال عشوائي من المقرر: الأضعف (🔴 ثم 🟡) وما لم يُراجَع أكثر ظهوراً. rnd: دالّة ٠..١ */
+export function pickQuestion(R: Resolved, rnd: () => number = Math.random, more = 5): QuizPick | null {
+  if (!R.scope || !R.sts.length) return null;
+  const w = (s: SegStatus) => (s.state === "done" ? (s.rating === "r" ? 4 : s.rating === "y" ? 2.5 : 1) : s.state === "part" ? 2 : 1.5) * (s.seg.hi - s.seg.lo + 1);
+  const total = R.sts.reduce((t, s) => t + w(s), 0);
+  for (let tries = 0; tries < 12; tries++) {
+    let x = rnd() * total;
+    let st = R.sts[R.sts.length - 1];
+    for (const s of R.sts) {
+      x -= w(s);
+      if (x <= 0) {
+        st = s;
+        break;
+      }
+    }
+    const i = st.seg.lo + Math.floor(rnd() * (st.seg.hi - st.seg.lo + 1));
+    const pos = posAt(Math.min(i, st.seg.hi), R.mode);
+    const end = lastInScope(R.scope, pos.surah);
+    // لا بدّ من آية بعدها لتكملها
+    if (pos.ayah >= end) {
+      if (end <= 1) continue;
+      pos.ayah = end - 1;
+    }
+    if (pos.surah === R.scope.from.surah && R.mode === "asc" && pos.ayah < R.scope.from.ayah) continue;
+    return { seg: st.seg.i, pos, until: Math.min(end, pos.ayah + more) };
+  }
+  return null;
+}
+
+/** نتيجة سؤال تُنزل تقييم ما رُوجع من المقطع (ولا ترفعه أبداً): to="r" يحتاج إعادة، "y" متوسط */
+export function downgrade(st: ReviewState, mode: RMode, seg: Segment, to: "r" | "y"): ReviewState {
+  if (st.m && st.m !== mode) return st;
+  let changed = false;
+  const done = st.done.map((e) => {
+    if (!okPos(e.a) || !okPos(e.b)) return e;
+    const a = pidx(e.a, mode);
+    const b = pidx(e.b, mode);
+    if (b < seg.lo || a > seg.hi) return e;
+    if (WORSE[to] >= WORSE[e.r]) return e;
+    changed = true;
+    return { ...e, r: to };
+  });
+  return changed ? { ...st, u: Date.now(), done } : st;
+}

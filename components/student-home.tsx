@@ -101,6 +101,8 @@ export function StudentHome() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<StudentTab>("quran");
   const [quranSec, setQuranSec] = useState<QuranSec>("plan");
+  // 🏁 مقطع من «مراجعتي» يُفتح في «مسمّعي»
+  const [listenRange, setListenRange] = useState<{ from: { surah: number; ayah: number }; to: { surah: number; ayah: number }; n: number } | null>(null);
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [quizFor, setQuizFor] = useState<string | null>(null); // درس الأسئلة المفتوح
   const [settingsOpen, setSettingsOpen] = useState(false); // ورقة الإعدادات ⚙️
@@ -635,10 +637,23 @@ export function StudentHome() {
           )}
 
           {/* 🎧 مسمّعي — الاستماع والتكرار */}
-          {quranSec === "listen" && <MemorizePanel />}
+          {quranSec === "listen" && (
+            <MemorizePanel initial={reviewOn ? listenRange : null} onBack={() => setQuranSec("review")} />
+          )}
 
           {/* 🏁 مراجعتي: مراجعة الاختبار */}
-          {quranSec === "review" && reviewOn && <ExamReviewCard studentId={me.id} halaqa={halaqa} prog={prog} />}
+          {quranSec === "review" && reviewOn && (
+            <ExamReviewCard
+              studentId={me.id}
+              halaqa={halaqa}
+              prog={prog}
+              onListen={(from, to) => {
+                setListenRange({ from, to, n: Date.now() });
+                setQuranSec("listen");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          )}
 
           {/* رحلتي — الخريطة والتحفيز كاملاً */}
           {quranSec === "journey" && (
