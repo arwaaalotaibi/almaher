@@ -1148,6 +1148,8 @@ function SetupSheet({
   const [ta, setTa] = useState(init?.to.ayah ?? 1);
   // ↕️ من أين تبدأ: بداية المقرر أو نهايته
   const [rev, setRev] = useState(review.rev === true);
+  // ↕️ ترتيبها بالسهمين: مدَيات على المسار بالترتيب الذي تريده
+  const [prio, setPrio] = useState<[number, number][]>(() => (Array.isArray(review.prio) ? review.prio : []));
   const list = useMemo(() => reviewDates(today, exam), [today, exam]);
   // أوجه كل يوم بتاريخه — null = المقترح
   const [vals, setVals] = useState<Record<string, number> | null>(() => {
@@ -1162,11 +1164,19 @@ function SetupSheet({
     const sc = { from: { surah: fs, ayah: fa }, to: { surah: ts, ayah: ta } };
     return validScope(sc) ? sc : null;
   }, [fs, fa, ts, ta]);
+  // تغيير المقرر يُبطل الترتيب اليدوي (بُني على المقرر السابق)
+  const scopeKey = `${fs}:${fa}:${ts}:${ta}`;
+  const lastScope = useRef(scopeKey);
+  useEffect(() => {
+    if (lastScope.current === scopeKey) return;
+    lastScope.current = scopeKey;
+    setPrio([]);
+  }, [scopeKey]);
   const faces = scope ? scopeFaces(scope) : 0;
   // حالة المسوّدة: المقرر المختار مع ما رُوجع (لحساب ما بقي والمقترح)
   const RD = useMemo(
-    () => (scope ? resolve({ ...review, scope, fdates: undefined, rev }, auto, today) : null),
-    [scope, review, auto, today, rev]
+    () => (scope ? resolve({ ...review, scope, fdates: undefined, rev, prio, m: review.m ?? scopeMode(scope) }, auto, today) : null),
+    [scope, review, auto, today, rev, prio]
   );
   const sug = RD?.autoF ?? 1;
   const goalOf = (iso: string) => {
@@ -1178,11 +1188,32 @@ function SetupSheet({
   const planOf = new Map(plan.map((d) => [d.iso, d]));
   const fc = RD ? forecastF(plan, RD, exam, today) : null;
 
+  // الأيام التي فيها مراجعة (تُرتَّب بالسهمين)
+  const movable = plan.filter((d) => d.pieces.length > 0);
+  /** تبديل مراجعة يومين: يتبادلان ما يُراجَع ومقداره، وتبقى التواريخ */
+  const swapDays = (isoA: string, isoB: string) => {
+    const A = planOf.get(isoA);
+    const B = planOf.get(isoB);
+    if (!A || !B || !A.pieces.length || !B.pieces.length) return;
+    const order = movable.map((d) => (d.iso === isoA ? B : d.iso === isoB ? A : d));
+    setPrio(order.flatMap((d) => d.pieces.map((p) => [p.lo, p.hi] as [number, number])));
+    const base = (iso: string) => (iso === today ? Math.min(goalOf(today), doneToday) : 0);
+    setVals((prev) => {
+      const m: Record<string, number> = {};
+      for (const iso of list) m[iso] = typeof prev?.[iso] === "number" && prev[iso] >= 0 ? prev[iso] : sug;
+      m[isoA] = Math.round((base(isoA) + B.faces) * 4) / 4;
+      m[isoB] = Math.round((base(isoB) + A.faces) * 4) / 4;
+      return m;
+    });
+  };
+
   const setDay = (iso: string, delta: number) => {
     setVals((prev) => {
       const cur = prev?.[iso];
       const base = typeof cur === "number" && cur >= 0 ? cur : sug;
-      return { ...(prev ?? {}), [iso]: Math.max(0, Math.min(200, base + delta)) };
+      // بعد التبديل قد يكون المقدار بكسر: الزيادة والنقص إلى وجه كامل
+      const nextV = delta > 0 ? Math.floor(base + delta + 1e-6) : Math.ceil(base + delta - 1e-6);
+      return { ...(prev ?? {}), [iso]: Math.max(0, Math.min(200, nextV)) };
     });
   };
   const isAuto =
@@ -1200,6 +1231,7 @@ function SetupSheet({
       fdates: Object.fromEntries(list.map((iso) => [iso, goalOf(iso)])),
       m: mode,
       rev,
+      prio: flip ? [] : prio,
       done: flip ? [] : review.done,
     });
     onClose();
@@ -1279,7 +1311,10 @@ function SetupSheet({
             <button
               key={String(o.v)}
               type="button"
-              onClick={() => setRev(o.v)}
+              onClick={() => {
+                setRev(o.v);
+                setPrio([]);
+              }}
               className={`rounded-xl border px-2 py-2 text-center transition ${rev === o.v ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
             >
               <span className="block font-kufi text-sm font-bold">{o.t}</span>
@@ -1294,38 +1329,68 @@ function SetupSheet({
       <div className="mt-3 rounded-2xl border border-cream-dark p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="font-kufi text-sm font-bold text-plum-800">🗓️ كم وجهاً تراجعين كل يوم؟</p>
-          {vals && (
-            <button type="button" onClick={() => setVals(null)} className="shrink-0 rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700">
+          {(vals || prio.length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setVals(null);
+                setPrio([]);
+              }}
+              className="shrink-0 rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700"
+            >
               ↺ المقترح
             </button>
           )}
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-silver-600">
-          من اليوم إلى ما قبل الاختبار. زيدي أو أنقصي لكل يوم ما يناسبه، وصفراً ليوم الراحة. وتحت كل يوم ما ستراجعينه فيه.
+          من اليوم إلى ما قبل الاختبار. زيدي أو أنقصي لكل يوم ما يناسبه، وصفراً ليوم الراحة. وبالسهمين ▲▼ قدّمي مراجعة يوم أو أخّريها.
         </p>
         <div className="mt-2 divide-y divide-cream">
           {list.map((iso) => {
             const v = goalOf(iso);
             const what = dayWhat(planOf.get(iso), RD?.mode ?? "asc", iso === today ? doneOn(RD, today) : []);
             return (
-              <div key={iso} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="min-w-0">
+              <div key={iso} className="py-2">
+               <div className="flex items-center justify-between gap-2">
+                {(() => {
+                  const k = movable.findIndex((d) => d.iso === iso);
+                  if (k < 0 || movable.length < 2) return <span className="w-6 shrink-0" />;
+                  const arrow = "flex h-5 w-6 items-center justify-center rounded-md bg-cream text-[10px] text-plum-700 transition active:scale-90 disabled:opacity-25";
+                  return (
+                    <span className="flex shrink-0 flex-col gap-1">
+                      <button type="button" aria-label="قدّمي مراجعة هذا اليوم" disabled={k === 0} onClick={() => swapDays(iso, movable[k - 1].iso)} className={arrow}>
+                        ▲
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="أخّري مراجعة هذا اليوم"
+                        disabled={k === movable.length - 1}
+                        onClick={() => swapDays(iso, movable[k + 1].iso)}
+                        className={arrow}
+                      >
+                        ▼
+                      </button>
+                    </span>
+                  );
+                })()}
+                <span className="min-w-0 flex-1">
                   <span className={`block text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
                     {dateLabel(iso)}
                     {iso === today && <span className="mr-1.5 rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
                   </span>
-                  {what && <span className="mt-0.5 block text-[11px] leading-relaxed text-plum-700">{what}</span>}
-                  {iso === today && doneToday > 0 && <span className="block text-[11px] font-bold text-emerald-700">راجعتِ منها {facesOf(doneToday)}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <StepBtn onClick={() => setDay(iso, -1)} disabled={v <= 0}>
                     −
                   </StepBtn>
-                  <span className={`min-w-[4.5rem] text-center font-kufi text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
-                    {v > 0 ? facesOf(v) : "راحة"}
+                  <span className={`min-w-12 text-center font-kufi text-base font-bold ${v > 0 ? "text-plum-800" : "text-sm text-silver-500"}`}>
+                    {v > 0 ? ar(v) : "راحة"}
                   </span>
                   <StepBtn onClick={() => setDay(iso, 1)}>+</StepBtn>
                 </span>
+               </div>
+               {what && <p className="mt-1 pr-8 text-[11px] leading-relaxed text-plum-700">{what}</p>}
+               {iso === today && doneToday > 0 && <p className="pr-8 text-[11px] font-bold text-emerald-700">راجعتِ منها {facesOf(doneToday)}</p>}
               </div>
             );
           })}
