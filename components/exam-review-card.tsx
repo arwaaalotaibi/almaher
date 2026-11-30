@@ -27,12 +27,14 @@ import {
   facesOf,
   forecastF,
   isoOf,
+  juzRange,
   markCustom,
   markRange,
   markReviewed,
   mushafSpan,
   partialEnd,
   nextPortion,
+  pagesRange,
   noteCounts,
   noteLabel,
   notesOf,
@@ -44,6 +46,8 @@ import {
   resolve,
   removeNote,
   reviewDates,
+  scopeJuz,
+  scopePages,
   scopeSurahs,
   sortNotes,
   toggleNote,
@@ -57,6 +61,7 @@ import {
   validScope,
   type NoteType,
   type PlanDayF,
+  type QuizOnly,
   type QuizPick,
   type Rating,
   type Resolved,
@@ -1181,9 +1186,32 @@ function QuizSheet({
   const [shown, setShown] = useState(false);
   const [tally, setTally] = useState({ ok: 0, total: 0 });
   const turn = useRef(0);
+  // 🎯 من أين تختبر نفسها: كل مقررها · جزء · سورة · أوجه
+  const [stage, setStage] = useState<"pick" | "run">("pick");
+  const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages">("all");
+  const juzList = useMemo(() => (R.scope ? scopeJuz(R.scope) : []), [R.scope]);
+  const surahList = useMemo(() => (R.scope ? scopeSurahs(R.scope) : []), [R.scope]);
+  const pages = useMemo<[number, number]>(() => (R.scope ? scopePages(R.scope) : [1, 1]), [R.scope]);
+  const [juz, setJuz] = useState(0);
+  const [surah, setSurah] = useState(0);
+  const [p1, setP1] = useState(0);
+  const [p2, setP2] = useState(0);
+  const J = juzList.includes(juz) ? juz : (juzList[0] ?? 1);
+  const SU = surahList.includes(surah) ? surah : (surahList[0] ?? 1);
+  const P1 = p1 >= pages[0] && p1 <= pages[1] ? p1 : pages[0];
+  const P2 = p2 >= P1 && p2 <= pages[1] ? p2 : Math.min(pages[1], P1 + 1);
+  const only: QuizOnly | null =
+    kind === "juz"
+      ? juzRange(J)
+      : kind === "surah"
+        ? { a: { surah: SU, ayah: 1 }, b: { surah: SU, ayah: SURAH_AYAHS[SU - 1] ?? 1 } }
+        : kind === "pages"
+          ? pagesRange(P1, P2)
+          : null;
+  const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : "كل مقرركِ";
 
   const load = () => {
-    const pick = pickQuestion(R, Math.random, 5, notes);
+    const pick = pickQuestion(R, Math.random, 5, notes, only);
     const mine = ++turn.current;
     setShown(false);
     setErr(false);
@@ -1206,10 +1234,11 @@ function QuizSheet({
         setBusy(false);
       });
   };
-  useEffect(() => {
+  const start = () => {
+    setTally({ ok: 0, total: 0 });
+    setStage("run");
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   const answer = (res: "ok" | "mid" | "no") => {
     if (!q) return;
@@ -1220,6 +1249,94 @@ function QuizSheet({
 
   return (
     <Sheet open onClose={onClose} title="🎲 اختبري نفسكِ">
+      {stage === "pick" ? (
+        <div>
+          <p className="font-kufi text-sm font-bold text-plum-800">من أين تختبرين نفسكِ؟</p>
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
+            {(
+              [
+                { k: "all", i: "📚", l: "كل مقرري" },
+                { k: "juz", i: "📗", l: "جزء" },
+                { k: "surah", i: "📄", l: "سورة" },
+                { k: "pages", i: "📑", l: "أوجه" },
+              ] as { k: typeof kind; i: string; l: string }[]
+            ).map((o) => (
+              <button
+                key={o.k}
+                type="button"
+                onClick={() => setKind(o.k)}
+                className={`rounded-xl border px-1 py-2.5 font-kufi text-xs font-bold transition ${kind === o.k ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
+              >
+                <span className="block text-base">{o.i}</span>
+                {o.l}
+              </button>
+            ))}
+          </div>
+          {kind === "juz" && (
+            <select className={`mt-3 ${inputCls}`} value={J} onChange={(e) => setJuz(Number(e.target.value))}>
+              {juzList.map((n) => (
+                <option key={n} value={n}>
+                  الجزء {ar(n)}
+                </option>
+              ))}
+            </select>
+          )}
+          {kind === "surah" && (
+            <select className={`mt-3 ${inputCls}`} value={SU} onChange={(e) => setSurah(Number(e.target.value))}>
+              {surahList.map((n) => (
+                <option key={n} value={n}>
+                  سورة {SURAHS[n - 1]}
+                </option>
+              ))}
+            </select>
+          )}
+          {kind === "pages" && (
+            <>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <select
+                  className={inputCls}
+                  value={P1}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setP1(v);
+                    if (P2 < v) setP2(v);
+                  }}
+                >
+                  {Array.from({ length: pages[1] - pages[0] + 1 }, (_, i) => pages[0] + i).map((n) => (
+                    <option key={n} value={n}>
+                      من وجه {ar(n)}
+                    </option>
+                  ))}
+                </select>
+                <select className={inputCls} value={P2} onChange={(e) => setP2(Number(e.target.value))}>
+                  {Array.from({ length: pages[1] - P1 + 1 }, (_, i) => P1 + i).map((n) => (
+                    <option key={n} value={n}>
+                      إلى وجه {ar(n)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="mt-1 text-[11px] text-silver-600">الرقم هو رقم الصفحة في مصحف المدينة.</p>
+            </>
+          )}
+          {kind !== "surah" && (
+            <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold leading-relaxed text-plum-700">
+              {only ? rangeLabel(only.a, only.b) : R.scope ? rangeLabel(R.scope.from, R.scope.to) : ""}
+            </p>
+          )}
+          <PrimaryBtn className="mt-3" onClick={start}>
+            ابدئي الاختبار
+          </PrimaryBtn>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">تظهر لكِ آية فتكملين ما بعدها من حفظكِ، ثم تكشفين التكملة وتقارنين.</p>
+        </div>
+      ) : (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-cream px-3 py-2">
+            <span className="min-w-0 truncate text-xs font-bold text-plum-700">🎯 {onlyLabel}</span>
+            <button type="button" onClick={() => setStage("pick")} className="shrink-0 font-kufi text-xs font-bold text-plum-700 underline decoration-plum-200 underline-offset-4">
+              غيّري
+            </button>
+          </div>
       {tally.total > 0 && (
         <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">
           أجبتِ {ar(tally.total)} · الصحيح منها {ar(tally.ok)}
@@ -1235,7 +1352,7 @@ function QuizSheet({
           </PrimaryBtn>
         </div>
       ) : !q ? (
-        <p className="py-8 text-center text-sm font-bold text-silver-600">لا يوجد في مقرركِ ما يكفي لسؤال.</p>
+        <p className="py-8 text-center text-sm font-bold text-silver-600">لا يوجد فيما اخترتِه ما يكفي لسؤال. جرّبي اختياراً آخر.</p>
       ) : (
         <div>
           <p className="text-center text-xs font-bold text-silver-600">
@@ -1281,6 +1398,8 @@ function QuizSheet({
             </>
           )}
         </div>
+      )}
+        </>
       )}
     </Sheet>
   );

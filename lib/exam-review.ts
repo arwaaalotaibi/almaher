@@ -7,7 +7,8 @@
 
 import { advanceByFaces, facesText, rangeFaces, type Pos } from "./faces";
 import { advanceByUnit } from "./units";
-import { refLabel, surahName } from "./mushaf";
+import { pageEnd, pageOf, pageStart, refLabel, surahName } from "./mushaf";
+import { RUB_STARTS } from "./quran-rub";
 import { SURAH_AYAHS } from "./surahs";
 
 export type RMode = "asc" | "surahDesc";
@@ -604,40 +605,107 @@ function lastInScope(sc: ReviewScope, surah: number): number {
   return surah === sc.to.surah ? Math.min(sc.to.ayah, lastAyah(surah)) : lastAyah(surah);
 }
 /** سؤال عشوائي من المقرر: الأضعف (🔴 ثم 🟡) وما لم يُراجَع أكثر ظهوراً. rnd: دالّة ٠..١ */
-export function pickQuestion(R: Resolved, rnd: () => number = Math.random, more = 5, notes: ReviewNote[] = []): QuizPick | null {
-  if (!R.scope || !R.sts.length) return null;
-  // 📒 نصف الأسئلة من مواضع أخطائها التي لم تُتقَن: تُعرض الآية السابقة لتكمل منها إلى موضع الخطأ
-  const open = notes.filter((n) => !n.ok && validNote(n));
-  if (open.length && rnd() < 0.5) {
-    const n = open[Math.floor(rnd() * open.length)];
-    const pos: Pos = { surah: n.s, ayah: Math.max(1, n.a - 1) };
-    const i = pidx(pos, R.mode);
-    const st = R.sts.find((x) => i >= x.seg.lo && i <= x.seg.hi);
-    const end = lastInScope(R.scope, n.s);
-    if (st && pos.ayah < end) return { seg: st.seg.i, pos, until: Math.min(end, Math.max(pos.ayah + more, Math.min(n.b, pos.ayah + more + 3))) };
+/** 🎯 حصر الاختبار في جزء من المقرر (بترتيب المصحف): جزء · سورة · أوجه */
+export interface QuizOnly {
+  a: Pos;
+  b: Pos;
+}
+/** حدود الجزء j (١..٣٠) */
+export function juzRange(j: number): QuizOnly {
+  const k = Math.min(30, Math.max(1, Math.floor(j)));
+  const [s1, a1] = RUB_STARTS[(k - 1) * 8];
+  const a: Pos = { surah: s1, ayah: a1 };
+  if (k === 30) return { a, b: { surah: 114, ayah: lastAyah(114) } };
+  const [s2, a2] = RUB_STARTS[k * 8];
+  return { a, b: posAt(pidx({ surah: s2, ayah: a2 }, "asc") - 1, "asc") };
+}
+/** الأجزاء التي فيها شيء من المقرر */
+export function scopeJuz(sc: ReviewScope): number[] {
+  const out: number[] = [];
+  for (let j = 1; j <= 30; j++) {
+    const r = juzRange(j);
+    if (customRanges(sc, r.a, r.b).inside > 0) out.push(j);
   }
-  const w = (s: SegStatus) => (s.state === "done" ? (s.rating === "r" ? 4 : s.rating === "y" ? 2.5 : 1) : s.state === "part" ? 2 : 1.5) * (s.seg.hi - s.seg.lo + 1);
-  const total = R.sts.reduce((t, s) => t + w(s), 0);
-  for (let tries = 0; tries < 12; tries++) {
-    let x = rnd() * total;
-    let st = R.sts[R.sts.length - 1];
-    for (const s of R.sts) {
-      x -= w(s);
-      if (x <= 0) {
-        st = s;
-        break;
-      }
-    }
-    const i = st.seg.lo + Math.floor(rnd() * (st.seg.hi - st.seg.lo + 1));
-    const pos = posAt(Math.min(i, st.seg.hi), R.mode);
-    const end = lastInScope(R.scope, pos.surah);
-    // لا بدّ من آية بعدها لتكملها
+  return scopeMode(sc) === "asc" ? out : out.reverse();
+}
+/** أول وجه وآخر وجه في المقرر (أرقام صفحات المصحف) */
+export function scopePages(sc: ReviewScope): [number, number] {
+  const sp = mushafSpan(sc.from, sc.to, scopeMode(sc));
+  // النازل بالسور: طرفه الأدنى داخل سورته قد يسبق آخر ما حُفظ منها — نحصره بما في المقرر
+  const lo = scopeMode(sc) === "asc" ? sc.from : { surah: sc.to.surah, ayah: 1 };
+  return [pageOf(lo.surah, lo.ayah), pageOf(sp.to.surah, sp.to.ayah)];
+}
+export const pagesRange = (p1: number, p2: number): QuizOnly => {
+  const a = Math.min(p1, p2);
+  const b = Math.max(p1, p2);
+  return { a: pageStart(a), b: pageEnd(b) };
+};
+
+/** سؤال عشوائي من المقرر (أو من جزء منه only): الأضعف (🔴 ثم 🟡) وما لم يُراجَع أكثر ظهوراً،
+    ونصف الأسئلة من مواضع أخطائها التي لم تُتقَن. rnd: دالّة ٠..١ */
+export function pickQuestion(
+  R: Resolved,
+  rnd: () => number = Math.random,
+  more = 5,
+  notes: ReviewNote[] = [],
+  only: QuizOnly | null = null
+): QuizPick | null {
+  if (!R.scope || !R.sts.length) return null;
+  const mode = R.mode;
+  const S = pidx(R.scope.from, mode);
+  const E = pidx(R.scope.to, mode);
+  // المدَيات المسموح بها على المسار
+  const ranges: [number, number][] = only ? customRanges(R.scope, only.a, only.b).ranges : [[S, E]];
+  if (!ranges.length) return null;
+  const inside = (i: number) => ranges.some(([l, h]) => i >= l && i <= h);
+  const segOf = (i: number) => R.sts.find((x) => i >= x.seg.lo && i <= x.seg.hi);
+  /** يجهّز السؤال من موضع: لا بدّ من آية بعده في سورته وداخل المقرر */
+  const make = (p: Pos, minUntil = 0): QuizPick | null => {
+    const end = lastInScope(R.scope!, p.surah);
+    const pos = { ...p };
     if (pos.ayah >= end) {
-      if (end <= 1) continue;
+      if (end <= 1) return null;
       pos.ayah = end - 1;
     }
-    if (pos.surah === R.scope.from.surah && R.mode === "asc" && pos.ayah < R.scope.from.ayah) continue;
-    return { seg: st.seg.i, pos, until: Math.min(end, pos.ayah + more) };
+    const i = pidx(pos, mode);
+    if (i < S || i > E) return null;
+    const st = segOf(i);
+    if (!st) return null;
+    return { seg: st.seg.i, pos, until: Math.min(end, Math.max(pos.ayah + more, minUntil)) };
+  };
+
+  // 📒 نصف الأسئلة من مواضع أخطائها (داخل ما اختارته): تُعرض الآية السابقة لتكمل منها إلى موضع الخطأ
+  const open = notes.filter((n) => !n.ok && validNote(n) && inside(pidx({ surah: n.s, ayah: n.a }, mode)));
+  if (open.length && rnd() < 0.5) {
+    const n = open[Math.floor(rnd() * open.length)];
+    const q = make({ surah: n.s, ayah: Math.max(1, n.a - 1) }, Math.min(n.b, n.a + more + 2));
+    if (q) return q;
+  }
+  // وزن الموضع بحال مربعه: 🔴 ٤ · 🟡 ٢٫٥ · بعضه ٢ · لم يُراجَع ١٫٥ · 🟢 ١
+  const weight = (s: SegStatus) => (s.state === "done" ? (s.rating === "r" ? 4 : s.rating === "y" ? 2.5 : 1) : s.state === "part" ? 2 : 1.5);
+  const total = ranges.reduce((t, [l, h]) => t + (h - l + 1), 0);
+  for (let tries = 0; tries < 40; tries++) {
+    let x = Math.floor(rnd() * total);
+    let i = ranges[0][0];
+    for (const [l, h] of ranges) {
+      const n = h - l + 1;
+      if (x < n) {
+        i = l + x;
+        break;
+      }
+      x -= n;
+    }
+    const st = segOf(i);
+    if (!st) continue;
+    // قبول بنسبة الوزن (فالأضعف أكثر ظهوراً)
+    if (rnd() > weight(st) / 4) continue;
+    const q = make(posAt(i, mode));
+    if (q) return q;
+  }
+  // احتياط: أول موضع صالح
+  for (const [l, h] of ranges) for (let i = l; i <= h; i++) {
+    const q = make(posAt(i, mode));
+    if (q) return q;
   }
   return null;
 }
