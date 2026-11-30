@@ -12,7 +12,14 @@ import { SURAH_AYAHS } from "./surahs";
 
 export type RMode = "asc" | "surahDesc";
 export type Rating = "g" | "y" | "r";
-export type SizeKey = "f1" | "f2" | "rub" | "half" | "hizb" | "juz";
+/** "c" = «أحدّد بنفسي»: عدد أوجه تختاره الطالبة (sizeFaces) */
+export type SizeKey = "f1" | "f2" | "rub" | "half" | "hizb" | "juz" | "c";
+export const CUSTOM_MIN = 0.5;
+export const CUSTOM_MAX = 60;
+export const clampFaces = (n: unknown): number => {
+  const x = Math.round((Number(n) || 5) * 2) / 2;
+  return Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, x));
+};
 
 export const SIZES: { key: SizeKey; label: string; unit: "face" | "rub"; qty: number }[] = [
   { key: "f1", label: "وجه", unit: "face", qty: 1 },
@@ -24,6 +31,12 @@ export const SIZES: { key: SizeKey; label: string; unit: "face" | "rub"; qty: nu
 ];
 /** أكثر من هذا العدد من المقاطع يُربك — الحجم الذي يتجاوزه لا يُعرض */
 export const MAX_SEGMENTS = 120;
+export type MapUnit = "rub" | "hizb" | "juz";
+export const MAP_UNITS: { key: MapUnit; label: string }[] = [
+  { key: "rub", label: "ربع" },
+  { key: "hizb", label: "حزب" },
+  { key: "juz", label: "جزء" },
+];
 
 export interface ReviewScope {
   from: Pos;
@@ -43,12 +56,17 @@ export interface ReviewState {
   started?: boolean;
   scope?: ReviewScope; // غير محدَّد = المقترح تلقائياً
   size?: SizeKey; // غير محدَّد = المقترح
+  sizeFaces?: number; // عدد الأوجه حين size = "c"
   days?: number[]; // (قديم) مقاطع كل يوم من الأسبوع بترتيب getDay() — يُرجع إليه إن لم يُحدَّد التاريخ
   dates?: Record<string, number>; // مقاطع كل يوم بتاريخه (yyyy-mm-dd) — ما تختاره الطالبة
   m?: RMode; // اتجاه المسار الذي خُزّنت به الفترات
   done: Interval[];
   log: Record<string, { f: number; n: number }>; // ما رُوجع في كل يوم: أوجه ومقاطع
   cel?: boolean; // 🌟 احتُفل بإتمام المقرر (فلا يتكرر)
+  /** 📏 الترتيب بالأوجه: أوجه كل يوم بتاريخه (yyyy-mm-dd) — غير محدَّد = المقترح */
+  fdates?: Record<string, number>;
+  /** خريطة المقرر: ربع · حزب (الافتراضي) · جزء — طريقة عرض فقط */
+  mapUnit?: MapUnit;
 }
 
 export const emptyReview = (exam: string): ReviewState => ({ v: 1, exam, u: 0, done: [], log: {} });
@@ -134,10 +152,10 @@ export interface Segment {
   faces: number;
 }
 
-export function buildSegments(sc: ReviewScope, size: SizeKey): Segment[] {
+export function buildSegments(sc: ReviewScope, size: SizeKey, customFaces = 5): Segment[] {
   if (!validScope(sc)) return [];
   const mode = scopeMode(sc);
-  const sz = SIZES.find((x) => x.key === size) ?? SIZES[3];
+  const sz = size === "c" ? { unit: "face" as const, qty: clampFaces(customFaces) } : (SIZES.find((x) => x.key === size) ?? SIZES[3]);
   const end = pidx(sc.to, mode);
   const out: Segment[] = [];
   let cur: Pos | null = sc.from;
@@ -342,10 +360,17 @@ export interface Resolved {
   scope: ReviewScope | null;
   mode: RMode;
   size: SizeKey;
+  sizeFaces: number;
   segs: Segment[];
   sts: SegStatus[];
   days: number[];
-  goalOf: (iso: string) => number; // هدف يوم بعينه: ما حدّدته لتاريخه، وإلا المقترح
+  goalOf: (iso: string) => number; // (قديم) هدف اليوم بالمقاطع
+  goalF: (iso: string) => number; // 📏 هدف اليوم بالأوجه: ما حدّدته لتاريخه، وإلا المقترح
+  autoF: number; // المقترح لكل يوم بالأوجه
+  gaps: [number, number][]; // ما لم يُراجَع بعد (مدَيات على المسار)
+  leftFaces: number; // أوجه لم تُراجَع
+  intervals: (Interval & { lo: number; hi: number })[]; // ما رُوجع داخل المقرر
+  mapUnit: MapUnit;
   totalFaces: number;
   doneFaces: number;
   pct: number;
@@ -353,14 +378,30 @@ export interface Resolved {
   firstPassDone: boolean;
 }
 
+/** النسبة بالآيات المراجَعة: دقيقة لا يطالها تقريب أرباع الأوجه، و١٠٠ فقط عند الإتمام */
+function pctOf(sts: SegStatus[], gapCount: number): number {
+  const total = sts.reduce((t, s) => t + s.total, 0);
+  if (total <= 0) return 0;
+  if (gapCount === 0) return 100;
+  const cov = sts.reduce((t, s) => t + s.covered, 0);
+  return Math.min(99, Math.round((cov / total) * 100));
+}
+
 export function resolve(st: ReviewState, auto: ReviewScope | null, today: string): Resolved {
   const scope = validScope(st.scope) ? st.scope : auto;
   const mode: RMode = scope ? scopeMode(scope) : "asc";
   const totalFaces = scope ? scopeFaces(scope) : 0;
-  let size = st.size && SIZES.some((x) => x.key === st.size) ? st.size : autoSize(totalFaces);
+  // 🗺️ مربعات الخريطة: حزب افتراضياً (والمقرر الصغير جداً بالأرباع)، وما زاد على الحدّ يُكبَّر
+  const chosenUnit = st.mapUnit === "rub" || st.mapUnit === "hizb" || st.mapUnit === "juz" ? st.mapUnit : null;
+  let size: SizeKey = chosenUnit ?? "hizb";
+  const sizeFaces = clampFaces(st.sizeFaces);
   let segs = scope ? buildSegments(scope, size) : [];
+  if (!chosenUnit && segs.length < 3) {
+    size = "rub";
+    segs = scope ? buildSegments(scope, size) : [];
+  }
   if (segs.length > MAX_SEGMENTS) {
-    size = autoSize(totalFaces);
+    size = size === "rub" ? "hizb" : "juz";
     segs = scope ? buildSegments(scope, size) : [];
   }
   // فترات خُزّنت باتجاه آخر لا تُقرأ بهذا الاتجاه
@@ -376,19 +417,35 @@ export function resolve(st: ReviewState, auto: ReviewScope | null, today: string
     return typeof v === "number" && v >= 0 ? Math.min(99, Math.round(v)) : (days[weekdayOf(iso)] ?? 0);
   };
   const doneFaces = sts.reduce((a, s) => a + s.doneFaces, 0);
+  const gaps = scope ? gapsOf(scope, done) : [];
+  const leftFaces = Math.round(gaps.reduce((t, [l, h]) => t + rangeFaces(posAt(l, mode), posAt(h, mode), mode), 0) * 4) / 4;
+  const fd = st.fdates && typeof st.fdates === "object" ? st.fdates : {};
+  const autoF = autoFaces(leftFaces, today, st.exam);
+  const goalF = (iso: string): number => {
+    const v = fd[iso];
+    return typeof v === "number" && v >= 0 ? Math.min(200, v) : autoF;
+  };
+  const intervals = scope ? clipDone(scope, done) : [];
   const sumFaces = segs.reduce((a, s) => a + s.faces, 0);
   const remaining = sts.filter((s) => s.state !== "done").length;
   return {
     scope,
     mode,
     size,
+    sizeFaces,
     segs,
     sts,
     days,
     goalOf,
+    goalF,
+    autoF,
+    gaps,
+    leftFaces,
+    intervals,
+    mapUnit: (size === "rub" || size === "juz" ? size : "hizb") as MapUnit,
     totalFaces,
     doneFaces,
-    pct: sumFaces > 0 ? Math.min(100, Math.round((doneFaces / sumFaces) * 100)) : 0,
+    pct: pctOf(sts, gaps.length),
     remaining,
     firstPassDone: segs.length > 0 && remaining === 0,
   };
@@ -589,4 +646,197 @@ export function unmark(st: ReviewState, mode: RMode, seg: Segment, today: string
   const prev = st.log[today];
   const log = prev ? { ...st.log, [today]: { f: Math.max(0, prev.f - faces), n: Math.max(0, prev.n - share) } } : st.log;
   return { ...st, u: Date.now(), done: out, log, cel: false };
+}
+
+/* ===== 📋 خطة المراجعة: مقاطع كل يوم ===== */
+export interface PlanDay {
+  iso: string;
+  goal: number; // مقاطع ذلك اليوم في ترتيبها
+  segs: SegStatus[]; // ما يقع فيه من المرور الأول
+  second: boolean; // يوم للمراجعة الثانية (بعد إتمام المقرر)
+}
+/** توزيع ما لم يكتمل من المقاطع على الأيام بترتيب الدور وبمقدار كل يوم.
+    doneToday: ما أتمّته اليوم (يُخصم من هدف اليوم) */
+export function planDays(sts: SegStatus[], goalOf: (iso: string) => number, today: string, exam: string, doneToday = 0): PlanDay[] {
+  const rest = [...sts.filter((s) => s.state === "part"), ...sts.filter((s) => s.state === "new")];
+  let k = 0;
+  return reviewDates(today, exam).map((iso, i) => {
+    const goal = Math.max(0, goalOf(iso) || 0);
+    const room = i === 0 ? Math.max(0, goal - doneToday) : goal;
+    const mine = rest.slice(k, k + room);
+    k += mine.length;
+    return { iso, goal, segs: mine, second: goal > 0 && mine.length === 0 && k >= rest.length && (i > 0 || room > 0) };
+  });
+}
+/** وصف مقاطع يوم: المتتالية تُدمج «من … إلى …» */
+export function groupLabel(list: SegStatus[], mode: RMode): string {
+  if (!list.length) return "";
+  const parts: string[] = [];
+  let a = 0;
+  for (let i = 1; i <= list.length; i++) {
+    if (i < list.length && list[i].seg.i === list[i - 1].seg.i + 1) continue;
+    const first = list[a];
+    const from = first.state === "part" ? posAt(Math.min(first.firstGap, first.seg.hi), mode) : first.seg.from;
+    parts.push(rangeLabel(from, list[i - 1].seg.to));
+    a = i;
+  }
+  return parts.join(" · ");
+}
+
+/* ================== 📏 الترتيب بالأوجه (بلا مقاطع) ==================
+   الطالبة تحدّد أوجه كل يوم فقط. «مراجعة اليوم» قطعة متّصلة ممّا لم يُراجَع بمقدار هدفها،
+   وبعد إتمام المقرر تعود الأضعف أولاً. المربعات (حزب/ربع/جزء) للخريطة فقط. */
+
+/** ما رُوجع مقصوصاً على حدود المقرر، مرتّباً */
+export function clipDone(sc: ReviewScope, done: Interval[]): (Interval & { lo: number; hi: number })[] {
+  const mode = scopeMode(sc);
+  const S = pidx(sc.from, mode);
+  const E = pidx(sc.to, mode);
+  const out: (Interval & { lo: number; hi: number })[] = [];
+  for (const e of done) {
+    if (!okPos(e.a) || !okPos(e.b)) continue;
+    const lo = Math.max(S, pidx(e.a, mode));
+    const hi = Math.min(E, pidx(e.b, mode));
+    if (hi >= lo) out.push({ ...e, lo, hi });
+  }
+  return out.sort((x, y) => x.lo - y.lo);
+}
+/** المدَيات التي لم تُراجَع داخل المقرر */
+export function gapsOf(sc: ReviewScope, done: Interval[]): [number, number][] {
+  const mode = scopeMode(sc);
+  const E = pidx(sc.to, mode);
+  let cur = pidx(sc.from, mode);
+  const out: [number, number][] = [];
+  for (const e of clipDone(sc, done)) {
+    if (e.lo > cur) out.push([cur, e.lo - 1]);
+    cur = Math.max(cur, e.hi + 1);
+  }
+  if (cur <= E) out.push([cur, E]);
+  return out;
+}
+const fBetween = (lo: number, hi: number, mode: RMode) => rangeFaces(posAt(lo, mode), posAt(hi, mode), mode);
+
+/** قطعة بمقدار target وجهاً تبدأ من start ولا تتجاوز end. تُمدّ إلى تمام السورة إن بقي منها
+    قليل، ولا تترك ذيلاً صغيراً وحده */
+export function takeFaces(start: number, end: number, target: number, mode: RMode): { lo: number; hi: number; faces: number } {
+  const t = Math.max(0.25, target);
+  const r = advanceByFaces(posAt(start, mode), t, mode);
+  let hi = Math.min(end, Math.max(start, pidx(r.end, mode)));
+  const slack = Math.max(0.5, t * 0.25);
+  if (hi < end) {
+    const p = posAt(hi, mode);
+    const sEnd = Math.min(end, hi + (lastAyah(p.surah) - p.ayah));
+    if (sEnd > hi && fBetween(hi + 1, sEnd, mode) <= slack) hi = sEnd;
+  }
+  if (hi < end && fBetween(hi + 1, end, mode) <= slack) hi = end;
+  return { lo: start, hi, faces: fBetween(start, hi, mode) };
+}
+
+export interface Portion {
+  lo: number;
+  hi: number;
+  from: Pos;
+  to: Pos;
+  faces: number;
+  kind: "new" | "again"; // جديد لم يُراجَع · مراجعة ثانية
+  rating?: Rating; // تقييمه السابق (في المراجعة الثانية)
+}
+/** ما تراجعه الآن: أول ما لم يُراجَع بمقدار target، وبعد إتمام المقرر الأضعف فالأقدم (ممّا لم يُراجَع اليوم) */
+export function nextPortion(R: Resolved, today: string, target: number): Portion | null {
+  if (!R.scope) return null;
+  const mode = R.mode;
+  if (R.gaps.length) {
+    const [a, b] = R.gaps[0];
+    const t = takeFaces(a, b, target, mode);
+    return { ...t, from: posAt(t.lo, mode), to: posAt(t.hi, mode), kind: "new" };
+  }
+  const again = R.intervals
+    .filter((e) => e.d < today)
+    .sort((x, y) => WORSE[x.r] - WORSE[y.r] || x.d.localeCompare(y.d) || x.lo - y.lo)[0];
+  if (!again) return null;
+  const t = takeFaces(again.lo, again.hi, target, mode);
+  return { ...t, from: posAt(t.lo, mode), to: posAt(t.hi, mode), kind: "again", rating: again.r };
+}
+
+/** المقترح لكل يوم بالأوجه: أقلّ مقدار يُتمّ ما بقي ويُبقي يوماً قبل الاختبار */
+export function autoFaces(leftFaces: number, today: string, exam: string): number {
+  const n = Math.max(1, daysBetween(today, exam));
+  return Math.max(1, Math.ceil(leftFaces / Math.max(1, n - 1)));
+}
+
+export interface PlanDayF {
+  iso: string;
+  goal: number; // أوجه ذلك اليوم
+  pieces: { lo: number; hi: number; faces: number }[]; // ما يقع فيه ممّا لم يُراجَع
+  faces: number;
+  second: boolean; // يوم للمراجعة الثانية
+}
+/** توزيع ما لم يُراجَع على الأيام بمقدار كل يوم. doneToday: أوجه رُوجعت اليوم (تُخصم من هدفه) */
+export function planFaces(R: Resolved, goalF: (iso: string) => number, today: string, exam: string, doneToday = 0): PlanDayF[] {
+  const mode = R.mode;
+  const gaps = R.gaps.map(([a, b]) => [a, b] as [number, number]);
+  let gi = 0;
+  return reviewDates(today, exam).map((iso, i) => {
+    const goal = Math.max(0, goalF(iso) || 0);
+    let need = i === 0 ? Math.max(0, goal - doneToday) : goal;
+    const pieces: { lo: number; hi: number; faces: number }[] = [];
+    let guard = 0;
+    while (need >= 0.25 && gi < gaps.length && guard++ < 60) {
+      const [a, b] = gaps[gi];
+      const t = takeFaces(a, b, need, mode);
+      pieces.push(t);
+      need -= t.faces;
+      if (t.hi >= b) gi++;
+      else gaps[gi] = [t.hi + 1, b];
+    }
+    const faces = Math.round(pieces.reduce((x, p) => x + p.faces, 0) * 4) / 4;
+    return { iso, goal, pieces, faces, second: goal > 0 && pieces.length === 0 && gi >= gaps.length };
+  });
+}
+/** وصف قطع يوم: المتّصلة تُدمج «من … إلى …» */
+export function piecesLabel(pieces: { lo: number; hi: number }[], mode: RMode): string {
+  const parts: string[] = [];
+  let a = 0;
+  for (let i = 1; i <= pieces.length; i++) {
+    if (i < pieces.length && pieces[i].lo === pieces[i - 1].hi + 1) continue;
+    parts.push(rangeLabel(posAt(pieces[a].lo, mode), posAt(pieces[i - 1].hi, mode)));
+    a = i;
+  }
+  return parts.join(" · ");
+}
+export interface ForecastF {
+  finish: string | null; // اليوم الذي يكتمل فيه المقرر
+  spare: number; // أيام تبقى بعده وقبل الاختبار
+  planned: number; // أوجه يغطّيها ترتيبها
+  left: number; // أوجه لم تُراجَع
+}
+export function forecastF(plan: PlanDayF[], R: Resolved, exam: string, today: string): ForecastF {
+  const planned = Math.round(plan.reduce((t, d) => t + d.faces, 0) * 4) / 4;
+  const left = R.leftFaces;
+  if (!R.gaps.length) return { finish: today, spare: Math.max(0, daysBetween(today, exam) - 1), planned, left };
+  // الإتمام بعدد الآيات (دقيق): هل غطّت القطع كل ما لم يُراجَع؟
+  const need = R.gaps.reduce((t, [a, b]) => t + (b - a + 1), 0);
+  const got = plan.reduce((t, d) => t + d.pieces.reduce((x, p) => x + (p.hi - p.lo + 1), 0), 0);
+  let finish: string | null = null;
+  if (got >= need) for (const d of plan) if (d.pieces.length) finish = d.iso;
+  return { finish, spare: finish ? Math.max(0, daysBetween(finish, exam) - 1) : 0, planned, left };
+}
+/** تسجيل مراجعة مدى على المسار (بالفهرس) */
+export function markRange(st: ReviewState, mode: RMode, lo: number, hi: number, r: Rating, today: string, count = true): ReviewState {
+  const base = st.m && st.m !== mode ? [] : st.done;
+  const a = posAt(lo, mode);
+  const b = posAt(hi, mode);
+  const prev = st.log[today] ?? { f: 0, n: 0 };
+  return {
+    ...st,
+    m: mode,
+    u: Date.now(),
+    done: addInterval(base, { a, b, r, d: today }, mode),
+    log: count ? { ...st.log, [today]: { f: prev.f + rangeFaces(a, b, mode), n: prev.n } } : st.log,
+  };
+}
+/** فهرس نهاية k وجهاً من lo دون تجاوز hi (لـ«وقفتُ قبل نهايتها») */
+export function cutAt(lo: number, hi: number, k: number, mode: RMode): number {
+  const r = advanceByFaces(posAt(lo, mode), Math.max(0.25, k), mode);
+  return Math.min(hi, Math.max(lo, pidx(r.end, mode)));
 }

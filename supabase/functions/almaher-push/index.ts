@@ -9,7 +9,7 @@
 //                             بعد اعتماد سجلّ اللقاء: تشجيع للحاضرة بما سمّعته، ورسالة متدرّجة للغائبة
 //   { kind: "reminders" }     تذكير «لقاؤكِ غداً» لطالبات حلقات الغد — يُستدعى من
 //                             المجدول (pg_cron) مع الترويسة x-cron-secret
-//   { kind: "review_reminders" }  🏁 مراجعة الاختبار — ٧ م يومياً من المجدول: لمن لم تُتمّ هدف
+//   { kind: "review_reminders" }  🏁 مراجعة الاختبار — ٧ م يومياً من المجدول: لمن لم تُتمّ أوجه
 //                             يومها في «مراجعتي» (أو لم تبدأ بعد)، من قبل الاختبار بـ٤٥ يوماً
 //   ——— المعلّمات (v16: almaher_push_subs.teacher_id) ———
 //   { kind: "teacher_test" }  إشعار تجريبي لأجهزة المعلّمة صاحبة الجلسة
@@ -150,8 +150,6 @@ function sessionDates(h: { day: string; term_start: string | null; term_sessions
 function todayKuwait(): string {
   return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
-const segText = (n: number): string =>
-  n === 1 ? "مقطع واحد" : n === 2 ? "مقطعان" : n >= 3 && n <= 10 ? `${ar(n)} مقاطع` : `${ar(n)} مقطعاً`;
 const dayText = (n: number): string =>
   n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n >= 3 && n <= 10 ? `${ar(n)} أيام` : `${ar(n)} يوماً`;
 
@@ -268,7 +266,7 @@ Deno.serve(async (req) => {
 
   // ---------- 🏁 تذكير مراجعة الاختبار (من المجدول، ٧ م) ----------
   // يقرأ ما حفظته الطالبة في «مراجعتي» (almaher_annotations · book_id = exam-review):
-  // dates[اليوم] = هدفها بالمقاطع، log[اليوم].n = ما أتمّته. من أتمّت هدفها أو يومها راحة لا تُذكَّر.
+  // fdates[اليوم] = هدفها بالأوجه، log[اليوم].f = ما راجعته. من أتمّت هدفها أو يومها راحة لا تُذكَّر.
   if (body.kind === "review_reminders") {
     if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
       return json({ error: "forbidden" }, 403);
@@ -304,7 +302,7 @@ Deno.serve(async (req) => {
       const info = st ? leftOf.get(st.halaqa_id) : undefined;
       if (!st || !info || (st.plan as { withdrawnAt?: string } | null)?.withdrawnAt) continue;
       const b = blobOf.get(s.student_id) as
-        | { exam?: string; started?: boolean; dates?: Record<string, number>; log?: Record<string, { n?: number }> }
+        | { exam?: string; started?: boolean; fdates?: Record<string, number>; log?: Record<string, { f?: number }> }
         | undefined;
       const mine = b && b.exam === info.exam && b.started ? b : null;
       let text = "";
@@ -316,14 +314,14 @@ Deno.serve(async (req) => {
         }
         text = "افتحي «مراجعتي» ورتّبي مراجعتكِ للاختبار بضغطة واحدة";
       } else {
-        const goal = Number(mine.dates?.[iso]);
-        const doneN = Math.floor((Number(mine.log?.[iso]?.n) || 0) + 1e-6);
+        const goal = Number(mine.fdates?.[iso]);
+        const doneF = Math.round((Number(mine.log?.[iso]?.f) || 0) * 4) / 4;
         // بلا هدف محدَّد لهذا اليوم، أو يوم راحة، أو أتمّت هدفها: لا تذكير
-        if (!Number.isFinite(goal) || goal <= 0 || doneN >= goal) {
+        if (!Number.isFinite(goal) || goal <= 0 || doneF >= goal - 0.01) {
           skipped++;
           continue;
         }
-        text = doneN > 0 ? `هدف اليوم ${segText(goal)} وأتممتِ ${ar(doneN)}، أكملي ما بقي 💪` : `هدف اليوم ${segText(goal)}، ابدئي ولو بمقطع واحد 💪`;
+        text = doneF > 0 ? `هدف اليوم ${facesText(goal)} وراجعتِ ${facesText(doneF)}، أكملي ما بقي 💪` : `هدف اليوم ${facesText(goal)}، ابدئي ولو بوجه واحد 💪`;
       }
       const r = await sendTo([s], {
         title: info.left === 1 ? "🏁 اختباركِ غداً" : `🏁 باقي ${dayText(info.left)} على الاختبار`,

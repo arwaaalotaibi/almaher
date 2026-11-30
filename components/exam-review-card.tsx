@@ -5,16 +5,14 @@ import { loadStudentBlob, saveStudentBlob } from "@/lib/store";
 import type { Halaqa } from "@/lib/store";
 import type { Progress } from "@/lib/progress";
 import { SURAHS, SURAH_AYAHS } from "@/lib/surahs";
+import { rangeFaces } from "@/lib/faces";
 import {
-  MAX_SEGMENTS,
+  MAP_UNITS,
   SHOW_DAYS_BEFORE,
-  SIZES,
-  autoDays,
   autoScope,
-  autoSize,
-  buildSegments,
   customFaces,
   customRanges,
+  cutAt,
   dateLabel,
   dayText,
   daysBetween,
@@ -22,33 +20,34 @@ import {
   emptyReview,
   examReviewActive,
   facesOf,
-  forecast,
+  forecastF,
   isoOf,
   markCustom,
+  markRange,
   markReviewed,
   mushafSpan,
   partialEnd,
+  nextPortion,
   pickQuestion,
+  piecesLabel,
+  planFaces,
   posAt,
-  queue,
   rangeLabel,
   resolve,
   reviewDates,
   scopeFaces,
   scopeMode,
-  segStatus,
   segText,
   streak,
   unmark,
   validScope,
-  weekdayOf,
+  type PlanDayF,
   type QuizPick,
   type Rating,
   type Resolved,
   type ReviewScope,
   type ReviewState,
   type SegStatus,
-  type SizeKey,
 } from "@/lib/exam-review";
 import { fetchWardAyahs, type WardAyah } from "@/lib/quran-audio";
 import { surahName } from "@/lib/mushaf";
@@ -116,14 +115,16 @@ export function ExamReviewStrip({
   if (left === 0) line = "اليوم اختباركِ، وفّقكِ الله";
   else if (review?.started) {
     const R = resolve(review, autoScope(prog.desc, prog.nextHifzFrom, prog.hasData), today);
-    const goal = R.goalOf(today);
-    const doneN = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
+    const goal = R.goalF(today);
+    const doneF = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
     line =
       goal <= 0
         ? `راجعتِ ${ar(R.pct)}٪ من مقرركِ`
-        : doneN >= goal
+        : doneF >= goal - 0.01
           ? "أتممتِ هدف اليوم ✅"
-          : `هدف اليوم ${segText(goal)} · أتممتِ ${ar(doneN)}`;
+          : doneF > 0
+            ? `هدف اليوم ${facesOf(goal)} · راجعتِ ${facesOf(doneF)}`
+            : `هدف اليوم ${facesOf(goal)}`;
   }
   return (
     <button
@@ -158,6 +159,8 @@ export function ExamReviewCard({
   const [review, setReview] = useState<ReviewState | null>(null);
   const [quizOpen, setQuizOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [pAct, setPAct] = useState<"full" | "part" | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
@@ -242,11 +245,12 @@ export function ExamReviewCard({
             <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-plum-700">
-            رتّبي مراجعتكِ للاختبار كما يناسبكِ: مقرركِ، وحجم المقطع، ومقدار كل يوم. والبرنامج يدلّكِ كل مرة على الأنسب أن تراجعيه.
+            راجعي مقرركِ للاختبار على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
           </p>
           {R.scope && (
             <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-xs font-bold text-plum-700">
               مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
+              <span className="mt-1 block text-plum-800">المقترح: {facesOf(R.autoF)} كل يوم</span>
             </p>
           )}
           {R.scope ? (
@@ -255,7 +259,7 @@ export function ExamReviewCard({
                 className="mt-3"
                 onClick={() =>
                   // المقترح يُثبَّت بتواريخه (ليعرف التذكير اليومي هدف كل يوم)
-                  save({ ...review, started: true, dates: Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, R.goalOf(iso)])) })
+                  save({ ...review, started: true, fdates: Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, R.autoF])) })
                 }
               >
                 ابدئي بالمقترح
@@ -286,12 +290,14 @@ export function ExamReviewCard({
 
   /* ===== البطاقة ===== */
   const mode = R.mode;
-  const q = queue(R.sts, today);
-  const next = q[0];
-  const goal = R.goalOf(today);
-  const doneN = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
-  const doneF = review.log[today]?.f ?? 0;
-  const fc = forecast(R.goalOf, R.remaining, today, exam, Math.min(goal, doneN));
+  const goal = R.goalF(today);
+  const doneF = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
+  const leftToday = Math.max(0, goal - doneF);
+  // مقدار القطعة: ما بقي من هدف اليوم، وإن اكتمل فبمقدار يوم (لمن أرادت الزيادة)
+  const chunk = leftToday >= 0.25 ? leftToday : Math.max(1, goal || R.autoF);
+  const next = nextPortion(R, today, chunk);
+  const plan = planFaces(R, R.goalF, today, exam, Math.min(goal, doneF));
+  const fc = forecastF(plan, R, exam, today);
   const st7 = streak(review.log, today);
   const counts = {
     g: R.sts.filter((s) => s.state === "done" && s.rating === "g").length,
@@ -299,13 +305,15 @@ export function ExamReviewCard({
     r: R.sts.filter((s) => s.state === "done" && s.rating === "r").length,
     rest: R.remaining,
   };
-  const weak = counts.r + counts.y;
+  // أوجه تحتاج تقوية (🔴 و🟡)
+  const weak = Math.round(R.intervals.filter((e) => e.r !== "g").reduce((t, e) => t + rangeFaces(posAt(e.lo, mode), posAt(e.hi, mode), mode), 0) * 4) / 4;
+  const unitWord = R.mapUnit === "rub" ? "ربع" : R.mapUnit === "juz" ? "جزء" : "حزب";
 
   let hint: { text: string; tone: "ok" | "warn" | "plain" };
   if (!R.segs.length) hint = { text: "حدّدي مقرركِ من «عدّلي ترتيبي» لتبدئي", tone: "warn" };
   else if (R.firstPassDone)
     hint = weak
-      ? { text: `🌟 أتممتِ مقرركِ كاملاً! الآن المراجعة الثانية: ${segText(weak)} للتقوية`, tone: "ok" }
+      ? { text: `🌟 أتممتِ مقرركِ كاملاً! الآن المراجعة الثانية: ${facesOf(weak)} للتقوية`, tone: "ok" }
       : { text: "🌟 أتممتِ مقرركِ كاملاً وكله متقن، ما شاء الله! مرّي عليه مرة أخرى قبل الاختبار", tone: "ok" };
   else if (fc.finish)
     hint =
@@ -314,7 +322,7 @@ export function ExamReviewCard({
         : { text: "على ترتيبكِ تُتمّين مقرركِ قبل الاختبار بيوم، حاولي أن تتقدّمي قليلاً", tone: "plain" };
   else
     hint = {
-      text: `⏱️ ترتيبكِ يتّسع لـ ${segText(Math.floor(fc.capacity))} من ${segText(R.remaining)} باقية. زيدي في أحد أيامكِ لتُتمّي مقرركِ`,
+      text: `⏱️ ترتيبكِ يغطّي ${facesOf(fc.planned)} من ${facesOf(fc.left)} باقية. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`,
       tone: "warn",
     };
   const hintCls = hint.tone === "ok" ? "bg-emerald-50 text-emerald-800" : hint.tone === "warn" ? "bg-amber-50 text-amber-800" : "bg-cream text-plum-700";
@@ -324,12 +332,29 @@ export function ExamReviewCard({
       ? doneF > 0
         ? `اليوم راحة في ترتيبكِ، وراجعتِ ${facesOf(doneF)} زيادةً 🌟`
         : "اليوم راحة في ترتيبكِ"
-      : doneN >= goal
-        ? doneN > goal
-          ? "أتممتِ هدف اليوم ✅ وزدتِ عليه 🌟"
+      : doneF >= goal - 0.01
+        ? doneF >= goal + 1
+          ? `أتممتِ هدف اليوم ✅ وزدتِ عليه 🌟 · راجعتِ ${facesOf(doneF)}`
           : "أتممتِ هدف اليوم ✅"
-        : `هدف اليوم ${segText(goal)} · أتممتِ ${ar(doneN)}`;
+        : doneF > 0
+          ? `هدف اليوم ${facesOf(goal)} · راجعتِ ${facesOf(doneF)}`
+          : `هدف اليوم ${facesOf(goal)}`;
 
+  const say = (rating: Rating) => {
+    setPraise(rating === "g" ? "ما شاء الله، ثبّتكِ الله 🌟" : rating === "y" ? "أحسنتِ، وسيعود لكِ لتقوّيه 💪" : "لا بأس، سيعود لكِ قريباً لتعيديه 🤍");
+    window.setTimeout(() => setPraise(""), 3500);
+  };
+
+  /* --- مراجعة اليوم (قطعة بالأوجه) --- */
+  const pHi = next && pAct === "part" ? cutAt(next.lo, next.hi, partK, mode) : (next?.hi ?? 0);
+  const applyPortion = (rating: Rating) => {
+    if (!next || !pAct) return;
+    save(markRange(review, mode, next.lo, pHi, rating, today));
+    setPAct(null);
+    say(rating);
+  };
+
+  /* --- مربع من الخريطة --- */
   const remOf = (s: SegStatus) => {
     const a = s.state === "part" ? posAt(s.firstGap, mode) : s.seg.from;
     return { a, label: rangeLabel(a, s.seg.to), faces: Math.max(0.25, Math.round((s.seg.faces - (s.state === "part" ? s.doneFaces : 0)) * 4) / 4) };
@@ -340,7 +365,6 @@ export function ExamReviewCard({
       : s.state === "part"
         ? `راجعتِ منه ${facesOf(Math.round(s.doneFaces * 4) / 4)}`
         : `قيّمتِه «${RATE_LABEL[s.rating ?? "g"]}»${s.last === today ? " اليوم" : ""}`;
-
   const cur = act ? R.sts[act.i] : null;
   const open = (i: number, kind: "pick" | "full" | "part") => {
     const s = R.sts[i];
@@ -352,15 +376,28 @@ export function ExamReviewCard({
     const again = cur.state === "done";
     const a = again ? cur.seg.from : posAt(Math.min(cur.firstGap, cur.seg.hi), mode);
     const b = act.kind === "part" ? partialEnd(cur, partK, mode) : cur.seg.to;
-    // مقطع رُوجع اليوم كاملاً: تغيير تقييم فقط، لا مراجعة جديدة
+    // مربع رُوجع اليوم كاملاً: تغيير تقييم فقط، لا مراجعة جديدة
     const count = !(again && cur.last === today);
     save(markReviewed(review, mode, cur.seg, a, b, rating, today, count));
     setAct(null);
-    setPraise(rating === "g" ? "ما شاء الله، ثبّتكِ الله 🌟" : rating === "y" ? "أحسنتِ، وسيعود لكِ لتقوّيه 💪" : "لا بأس، سيعود لكِ قريباً لتعيديه 🤍");
-    window.setTimeout(() => setPraise(""), 3500);
+    say(rating);
   };
 
   const cols = R.segs.length > 60 ? "grid-cols-10" : R.segs.length > 30 ? "grid-cols-8" : "grid-cols-6";
+  const ghost = "w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]";
+  const rateGrid = (on: (r: Rating) => void) => (
+    <div className="mt-2 grid grid-cols-3 gap-2">
+      {RATINGS.map((r) => (
+        <button key={r.key} type="button" onClick={() => on(r.key)} className={`rounded-2xl border px-1 py-3 font-kufi text-sm font-bold transition active:scale-95 ${r.cls}`}>
+          <span className="block text-lg">{r.icon}</span>
+          {r.label}
+        </button>
+      ))}
+    </div>
+  );
+  const rateNote = (
+    <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">تقييمكِ لكِ وحدكِ، ولا يؤثّر في درجاتكِ ولا نقاطكِ. الأضعف يعود لكِ أولاً لتقوّيه.</p>
+  );
 
   return (
     <>
@@ -371,7 +408,7 @@ export function ExamReviewCard({
         </div>
         {R.scope && (
           <p className="mt-1 text-xs text-silver-600">
-            مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)} · {segText(R.segs.length)}
+            مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
           </p>
         )}
 
@@ -380,7 +417,7 @@ export function ExamReviewCard({
             <div className="mt-3 flex items-end gap-2">
               <span className="font-kufi text-3xl font-bold leading-none text-plum-800">{ar(R.pct)}٪</span>
               <span className="pb-0.5 text-xs font-bold text-plum-700">
-                راجعتِ {ar(Math.round(R.doneFaces * 4) / 4)} من {ar(Math.round(R.totalFaces * 4) / 4)} وجهاً
+                راجعتِ {ar(Math.round((R.totalFaces - R.leftFaces) * 4) / 4)} من {ar(Math.round(R.totalFaces * 4) / 4)} وجهاً
               </span>
             </div>
             <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-plum-50">
@@ -392,74 +429,87 @@ export function ExamReviewCard({
         <p className={`mt-2 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${hintCls}`}>{hint.text}</p>
         {praise && <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">{praise}</p>}
 
-        {/* الأنسب الآن */}
+        {/* مراجعة اليوم */}
         {next ? (
           <div className="mt-3 rounded-2xl border border-plum-200 bg-plum-50 p-3">
             <p className="text-[11px] font-bold text-silver-600">
-              {next.state === "part" ? "أكملي ما بدأتِه" : next.state === "new" ? "الأنسب أن تراجعيه الآن" : "المراجعة الثانية: الأضعف أولاً"}
+              {next.kind === "again" ? "المراجعة الثانية: الأضعف أولاً" : leftToday >= 0.25 ? "مراجعة اليوم" : "تريدين الزيادة؟ هذا ما بعده"}
             </p>
-            <p className="mt-1 font-kufi text-sm font-bold leading-relaxed text-plum-800">
-              📖 المقطع {ar(next.seg.i + 1)} · {remOf(next).label}
-            </p>
+            <p className="mt-1 font-kufi text-sm font-bold leading-relaxed text-plum-800">📖 {rangeLabel(next.from, next.to)}</p>
             <p className="mt-0.5 text-xs text-plum-700">
-              {facesOf(remOf(next).faces)} · {subOf(next)}
+              {facesOf(next.faces)}
+              {next.kind === "again" && next.rating ? ` · قيّمتِه «${RATE_LABEL[next.rating]}»` : ""}
             </p>
-            <PrimaryBtn className="mt-3" onClick={() => open(next.seg.i, "full")}>
-              راجعتُه كاملاً ✓
+            <PrimaryBtn className="mt-3" onClick={() => setPAct("full")}>
+              راجعتُها ✓
             </PrimaryBtn>
-            {remOf(next).faces > 0.5 && (
+            {next.faces > 0.5 && (
               <button
                 type="button"
-                onClick={() => open(next.seg.i, "part")}
-                className="mt-2 w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
+                onClick={() => {
+                  setPartK(Math.min(1, Math.max(0.5, next.faces - 0.5)));
+                  setPAct("part");
+                }}
+                className={`mt-2 ${ghost}`}
               >
-                وقفتُ قبل نهايته
+                وقفتُ قبل نهايتها
               </button>
             )}
             {onListen && (
               <button
                 type="button"
                 onClick={() => {
-                  const sp = mushafSpan(remOf(next).a, next.seg.to, mode);
+                  const sp = mushafSpan(next.from, next.to, mode);
                   onListen(sp.from, sp.to);
                 }}
                 className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4 transition active:scale-[0.98]"
               >
-                🎧 افتحيه في مسمّعي
+                🎧 افتحيها في مسمّعي
               </button>
             )}
           </div>
         ) : (
           R.segs.length > 0 && (
-            <p className="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-sm font-bold text-emerald-800">
-              🌟 راجعتِ كل مقاطعكِ اليوم. عودي غداً لمرور جديد
-            </p>
+            <p className="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-sm font-bold text-emerald-800">🌟 راجعتِ مقرركِ كله اليوم. عودي غداً لمرور جديد</p>
           )
         )}
-
         {R.segs.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setCustomOpen(true)}
-            className="mt-2 w-full rounded-xl border border-dashed border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
-          >
-            📝 راجعتُ مقطعاً من اختياري
-          </button>
-        )}
-        {R.segs.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setQuizOpen(true)}
-            className="mt-2 w-full rounded-xl border border-amber-200 bg-amber-50 py-2.5 font-kufi text-sm font-bold text-amber-800 transition active:scale-[0.98]"
-          >
-            🎲 اختبري نفسكِ
-          </button>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCustomOpen(true)}
+              className="rounded-xl border border-dashed border-plum-200 bg-white py-2.5 font-kufi text-[13px] font-bold text-plum-700 transition active:scale-[0.98]"
+            >
+              📝 راجعتُ موضعاً آخر
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              className="rounded-xl border border-amber-200 bg-amber-50 py-2.5 font-kufi text-[13px] font-bold text-amber-800 transition active:scale-[0.98]"
+            >
+              🎲 اختبري نفسكِ
+            </button>
+          </div>
         )}
 
         {/* الخريطة */}
         {R.segs.length > 0 && (
           <div className="mt-4">
-            <p className="font-kufi text-sm font-bold text-plum-800">🗺️ خريطة مقرركِ</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-kufi text-sm font-bold text-plum-800">🗺️ خريطة مقرركِ</p>
+              <div className="flex gap-1 rounded-full bg-cream p-0.5">
+                {MAP_UNITS.map((u) => (
+                  <button
+                    key={u.key}
+                    type="button"
+                    onClick={() => save({ ...review, mapUnit: u.key })}
+                    className={`rounded-full px-2.5 py-1 font-kufi text-[11px] font-bold transition ${R.mapUnit === u.key ? "bg-white text-plum-800 shadow-sm" : "text-silver-600"}`}
+                  >
+                    {u.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className={`mt-2 grid gap-1.5 ${cols}`}>
               {R.sts.map((s) => {
                 const base = "flex aspect-square items-center justify-center rounded-lg border text-xs font-bold transition active:scale-95";
@@ -472,7 +522,7 @@ export function ExamReviewCard({
                       onClick={() => open(s.seg.i, "pick")}
                       className={`${base} border-emerald-200 text-emerald-800`}
                       style={{ background: `linear-gradient(to left, var(--color-emerald-200) ${p}%, var(--color-cream) ${p}%)` }}
-                      aria-label={`المقطع ${s.seg.i + 1} راجعتِ بعضه`}
+                      aria-label={`مربع ${s.seg.i + 1} راجعتِ بعضه`}
                     >
                       {ar(s.seg.i + 1)}
                     </button>
@@ -484,7 +534,7 @@ export function ExamReviewCard({
                     type="button"
                     onClick={() => open(s.seg.i, "pick")}
                     className={`${base} ${s.state === "done" ? RATE_CLS[s.rating ?? "g"] : "border-dashed border-cream-dark bg-cream text-silver-500"}`}
-                    aria-label={`المقطع ${s.seg.i + 1}`}
+                    aria-label={`مربع ${s.seg.i + 1}`}
                   >
                     {ar(s.seg.i + 1)}
                   </button>
@@ -497,32 +547,43 @@ export function ExamReviewCard({
               <span>🔴 إعادة {ar(counts.r)}</span>
               <span>⚪ باقي {ar(counts.rest)}</span>
             </p>
-            <p className="mt-1 text-center text-[11px] text-silver-600">اضغطي أي مربع لتراجعيه ولو لم يكن دوره</p>
+            <p className="mt-1 text-center text-[11px] text-silver-600">كل مربع {unitWord} من مقرركِ. اضغطيه لتري حدوده أو تراجعيه</p>
           </div>
         )}
 
         {st7 >= 2 && (
           <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">🔥 راجعتِ {dayText(st7)} متتالية</p>
         )}
-        <button
-          type="button"
-          onClick={() => setSetupOpen(true)}
-          className="mt-3 w-full rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
-        >
-          ⚙️ عدّلي ترتيبي
-        </button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            className="rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
+          >
+            📋 خطة مراجعتي
+          </button>
+          <button
+            type="button"
+            onClick={() => setSetupOpen(true)}
+            className="rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
+          >
+            ⚙️ عدّلي ترتيبي
+          </button>
+        </div>
         <HelpLink onClick={() => setHelpOpen(true)} />
       </div>
+
+      {planOpen && <PlanSheet plan={plan} mode={mode} today={today} onClose={() => setPlanOpen(false)} />}
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
+
+      {/* 🌟 إتمام المقرر */}
       <Sheet open={celebrate} onClose={() => setCelebrate(false)}>
         <div className="pb-2 text-center">
           <p className="text-6xl">🌟</p>
           <p className="mt-3 font-kufi text-2xl font-bold text-plum-800">أتممتِ مقرركِ كاملاً!</p>
-          <p className="mt-2 text-sm leading-relaxed text-plum-700">
-            ما شاء الله تبارك الله. راجعتِ {facesOf(Math.round(R.totalFaces * 4) / 4)} في {segText(R.segs.length)}.
-          </p>
+          <p className="mt-2 text-sm leading-relaxed text-plum-700">ما شاء الله تبارك الله. راجعتِ {facesOf(Math.round(R.totalFaces * 4) / 4)}.</p>
           <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold leading-relaxed text-emerald-800">
-            {weak ? `بقي ${segText(weak)} للتقوية قبل الاختبار، وهو أول ما يظهر لكِ` : "وكله متقن! مرّي عليه مرة أخرى قبل الاختبار ليثبت"}
+            {weak ? `بقي ${facesOf(weak)} للتقوية قبل الاختبار، وهي أول ما يظهر لكِ` : "وكله متقن! مرّي عليه مرة أخرى قبل الاختبار ليثبت"}
           </p>
           <p className="mt-3 text-sm text-plum-700">ثبّت الله القرآن في صدركِ 🤍</p>
           <PrimaryBtn className="mt-4" onClick={() => setCelebrate(false)}>
@@ -531,17 +592,39 @@ export function ExamReviewCard({
         </div>
       </Sheet>
 
-      {/* مقطع من الخريطة / التقييم */}
-      <Sheet open={!!cur} onClose={() => setAct(null)} title={cur ? `المقطع ${ar(cur.seg.i + 1)}` : ""}>
+      {/* تقييم مراجعة اليوم */}
+      <Sheet open={!!pAct && !!next} onClose={() => setPAct(null)} title={pAct === "part" ? "وقفتُ قبل نهايتها" : "راجعتُها ✓"}>
+        {next && pAct && (
+          <div>
+            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">📖 {rangeLabel(next.from, next.to)}</p>
+            <p className="mt-1 text-sm text-plum-700">{facesOf(next.faces)}</p>
+            {pAct === "part" && (
+              <div className="mt-4 rounded-2xl bg-cream p-3">
+                <p className="text-center font-kufi text-sm font-bold text-plum-800">كم وجهاً راجعتِ منها؟</p>
+                <div className="mt-2 flex items-center justify-center gap-3">
+                  <StepBtn onClick={() => setPartK((k) => Math.max(0.5, k - 0.5))}>−</StepBtn>
+                  <span className="min-w-28 text-center font-kufi text-base font-bold text-plum-800">{facesOf(partK)}</span>
+                  <StepBtn onClick={() => setPartK((k) => Math.min(Math.max(0.5, next.faces - 0.5), k + 0.5))}>+</StepBtn>
+                </div>
+                <p className="mt-2 text-center text-xs text-plum-700">وقفتِ عند: {rangeLabel(next.from, posAt(pHi, mode))}</p>
+              </div>
+            )}
+            <p className="mt-4 text-center font-kufi text-sm font-bold text-plum-800">كيف كان حفظكِ؟</p>
+            {rateGrid(applyPortion)}
+            {rateNote}
+          </div>
+        )}
+      </Sheet>
+
+      {/* مربع من الخريطة */}
+      <Sheet open={!!cur} onClose={() => setAct(null)} title={cur ? `${unitWord} من مقرركِ` : ""}>
         {cur && act && (
           <div>
             <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">📖 {rangeLabel(cur.seg.from, cur.seg.to)}</p>
             <p className="mt-1 text-sm text-plum-700">
               {facesOf(cur.seg.faces)} · {subOf(cur)}
             </p>
-            {cur.state === "part" && (
-              <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-xs font-bold text-plum-700">الباقي منه: {remOf(cur).label}</p>
-            )}
+            {cur.state === "part" && <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-xs font-bold text-plum-700">الباقي منه: {remOf(cur).label}</p>}
 
             {act.kind === "pick" && (
               <div className="mt-4 grid gap-2">
@@ -549,11 +632,7 @@ export function ExamReviewCard({
                   {cur.state === "done" ? (cur.last === today ? "غيّري تقييمه" : "راجعتُه مرة أخرى ✓") : "راجعتُه كاملاً ✓"}
                 </PrimaryBtn>
                 {cur.state !== "done" && remOf(cur).faces > 0.5 && (
-                  <button
-                    type="button"
-                    onClick={() => open(act.i, "part")}
-                    className="w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700"
-                  >
+                  <button type="button" onClick={() => open(act.i, "part")} className={ghost}>
                     وقفتُ قبل نهايته
                   </button>
                 )}
@@ -600,22 +679,8 @@ export function ExamReviewCard({
             {(act.kind === "full" || act.kind === "part") && (
               <div className="mt-4">
                 <p className="text-center font-kufi text-sm font-bold text-plum-800">كيف كان حفظكِ؟</p>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {RATINGS.map((r) => (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => apply(r.key)}
-                      className={`rounded-2xl border px-1 py-3 font-kufi text-sm font-bold transition active:scale-95 ${r.cls}`}
-                    >
-                      <span className="block text-lg">{r.icon}</span>
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
-                  تقييمكِ لكِ وحدكِ، ولا يؤثّر في درجاتكِ ولا نقاطكِ. الأضعف يعود لكِ أولاً لتقوّيه.
-                </p>
+                {rateGrid(apply)}
+                {rateNote}
               </div>
             )}
           </div>
@@ -636,19 +701,48 @@ export function ExamReviewCard({
       {customOpen && (
         <CustomSheet
           R={R}
-          start={next ? remOf(next).a : R.scope?.from}
+          start={next ? next.from : R.scope?.from}
           onClose={() => setCustomOpen(false)}
           onPick={(x, y, rating) => {
             const nx = markCustom(review, R, x, y, rating, today);
             if (!nx) return;
             save(nx);
             setCustomOpen(false);
-            setPraise(rating === "g" ? "ما شاء الله، ثبّتكِ الله 🌟" : rating === "y" ? "أحسنتِ، وسيعود لكِ لتقوّيه 💪" : "لا بأس، سيعود لكِ قريباً لتعيديه 🤍");
-            window.setTimeout(() => setPraise(""), 3500);
+            say(rating);
           }}
         />
       )}
     </>
+  );
+}
+
+/* ================== 📋 خطة المراجعة ================== */
+function dayWhat(d: PlanDayF | undefined, mode: "asc" | "surahDesc"): string {
+  if (!d || d.goal <= 0) return "";
+  return d.pieces.length ? piecesLabel(d.pieces, mode) : d.second ? "المراجعة الثانية: الأضعف أولاً" : "";
+}
+function PlanSheet({ plan, mode, today, onClose }: { plan: PlanDayF[]; mode: "asc" | "surahDesc"; today: string; onClose: () => void }) {
+  return (
+    <Sheet open onClose={onClose} title="📋 خطة مراجعتي">
+      <p className="text-xs leading-relaxed text-silver-600">ماذا تراجعين كل يوم من اليوم إلى الاختبار. والخطة تتعدّل وحدها كلما راجعتِ أكثر أو أقل.</p>
+      <div className="mt-3 grid gap-1.5">
+        {plan.map((d) => {
+          const what = d.goal <= 0 ? "راحة" : dayWhat(d, mode) || "أتممتِ هدف هذا اليوم ✅";
+          return (
+            <div key={d.iso} className={`rounded-xl px-3 py-2 ${d.iso === today ? "border border-plum-200 bg-plum-50" : "bg-cream"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-sm font-bold ${d.goal > 0 ? "text-plum-800" : "text-silver-500"}`}>
+                  {dateLabel(d.iso)}
+                  {d.iso === today && <span className="mr-1.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
+                </span>
+                <span className="shrink-0 font-kufi text-xs font-bold text-silver-600">{d.goal > 0 ? facesOf(d.pieces.length ? d.faces : d.goal) : ""}</span>
+              </div>
+              <p className={`mt-0.5 text-xs leading-relaxed ${d.goal > 0 ? "text-plum-700" : "text-silver-500"}`}>{what}</p>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
   );
 }
 
@@ -661,12 +755,12 @@ function HelpLink({ onClick }: { onClick: () => void }) {
   );
 }
 const HELP: { i: string; t: string; d: string }[] = [
-  { i: "١", t: "ابدئي", d: "اضغطي «ابدئي بالمقترح»، أو «أرتّبها بنفسي» لتحدّدي مقرركِ وحجم المقطع ومقدار كل يوم." },
-  { i: "٢", t: "راجعي المقطع الذي يظهر لكِ", d: "ثم اضغطي «راجعتُه كاملاً». وإن لم تكمليه فاضغطي «وقفتُ قبل نهايته»." },
+  { i: "١", t: "ابدئي", d: "اضغطي «ابدئي بالمقترح»، أو «أرتّبها بنفسي» لتحدّدي مقرركِ وكم وجهاً تراجعين كل يوم." },
+  { i: "٢", t: "راجعي «مراجعة اليوم»", d: "يظهر لكِ من أين إلى أين. راجعيها ثم اضغطي «راجعتُها». وإن لم تكمليها فاضغطي «وقفتُ قبل نهايتها»." },
   { i: "٣", t: "قيّمي حفظكِ", d: "🟢 متقن · 🟡 متوسط · 🔴 يحتاج إعادة. والأضعف يعود لكِ أولاً لتقوّيه." },
-  { i: "٤", t: "راجعتِ شيئاً آخر؟", d: "اضغطي «راجعتُ مقطعاً من اختياري» وحدّديه، أو اضغطي مربعه في الخريطة." },
+  { i: "٤", t: "راجعتِ شيئاً آخر؟", d: "اضغطي «راجعتُ موضعاً آخر» وحدّديه، أو اضغطي مربعه في الخريطة." },
   { i: "٥", t: "اختبري نفسكِ", d: "تظهر لكِ آية من مقرركِ، فأكمليها من حفظكِ ثم اكشفي التكملة." },
-  { i: "٦", t: "أخطأتِ في الضغط؟", d: "اضغطي مربع المقطع في الخريطة ثم «لم أراجعه، أرجعيه»." },
+  { i: "٦", t: "أخطأتِ في الضغط؟", d: "اضغطي المربع في الخريطة ثم «لم أراجعه، أرجعيه»." },
 ];
 function HelpSheet({ onClose }: { onClose: () => void }) {
   return (
@@ -800,7 +894,7 @@ function QuizSheet({
                 </button>
               </div>
               <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
-                إن تعثّرتِ أو لم تتذكّري، يعود مقطعها لكِ في مراجعتكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
+                إن تعثّرتِ أو لم تتذكّري، يعود موضعها لكِ في مراجعتكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
               </p>
             </>
           )}
@@ -810,7 +904,7 @@ function QuizSheet({
   );
 }
 
-/* ================== 📝 مقطع من اختياري ================== */
+/* ================== 📝 موضع من اختياري ================== */
 type P2 = { surah: number; ayah: number };
 function CustomSheet({
   R,
@@ -858,7 +952,7 @@ function CustomSheet({
     </select>
   );
   return (
-    <Sheet open onClose={onClose} title="مقطع من اختياري">
+    <Sheet open onClose={onClose} title="موضع من اختياري">
       <p className="text-xs leading-relaxed text-silver-600">حدّدي ما راجعتِه من أي موضع في مقرركِ: سورة كاملة، أو من آية إلى آية.</p>
       <p className="mt-3 text-xs font-bold text-plum-700">من</p>
       <div className="mt-1 grid grid-cols-2 gap-2">
@@ -939,18 +1033,13 @@ function SetupSheet({
   const [fa, setFa] = useState(init?.from.ayah ?? 1);
   const [ts, setTs] = useState(init?.to.surah ?? 0);
   const [ta, setTa] = useState(init?.to.ayah ?? 1);
-  const [size, setSize] = useState<SizeKey | null>(review.size ?? null);
   const list = useMemo(() => reviewDates(today, exam), [today, exam]);
-  // مقدار كل يوم بتاريخه — null = المقترح
+  // أوجه كل يوم بتاريخه — null = المقترح
   const [vals, setVals] = useState<Record<string, number> | null>(() => {
-    const hasDates = !!review.dates && Object.keys(review.dates).length > 0;
-    const wk = Array.isArray(review.days) && review.days.length === 7 && review.days.some((x) => x > 0) ? review.days : null;
-    if (!hasDates && !wk) return null;
+    const fd = review.fdates;
+    if (!fd || !Object.keys(fd).length) return null;
     const m: Record<string, number> = {};
-    for (const iso of reviewDates(today, exam)) {
-      const v = review.dates?.[iso];
-      m[iso] = typeof v === "number" ? v : wk ? (wk[weekdayOf(iso)] ?? 0) : -1;
-    }
+    for (const iso of reviewDates(today, exam)) m[iso] = typeof fd[iso] === "number" ? fd[iso] : -1;
     return m;
   });
 
@@ -959,44 +1048,31 @@ function SetupSheet({
     return validScope(sc) ? sc : null;
   }, [fs, fa, ts, ta]);
   const faces = scope ? scopeFaces(scope) : 0;
-  const suggested = autoSize(faces);
-  const counts = useMemo(() => {
-    const m = {} as Record<SizeKey, number>;
-    for (const z of SIZES) m[z.key] = scope ? buildSegments(scope, z.key).length : 0;
-    return m;
-  }, [scope]);
-  const chosen: SizeKey = size && counts[size] <= MAX_SEGMENTS ? size : suggested;
-  const segs = useMemo(() => (scope ? buildSegments(scope, chosen) : []), [scope, chosen]);
-  const sugDays = useMemo(() => autoDays(segs.length, today, exam), [segs.length, today, exam]);
-  const eff = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const iso of list) {
-      const v = vals?.[iso];
-      m[iso] = typeof v === "number" && v >= 0 ? v : (sugDays[weekdayOf(iso)] ?? 0);
-    }
-    return m;
-  }, [list, vals, sugDays]);
-  const goalOf = (iso: string) => eff[iso] ?? 0;
-  const remaining = useMemo(() => {
-    if (!scope) return 0;
-    const mode = scopeMode(scope);
-    const done = review.m && review.m !== mode ? [] : review.done;
-    return segs.filter((s) => segStatus(s, done, mode).state !== "done").length;
-  }, [scope, segs, review.done, review.m]);
-  const doneToday = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
-  const fc = forecast(goalOf, remaining, today, exam, Math.min(goalOf(today), doneToday));
-  const avg = segs.length ? faces / segs.length : 0;
+  // حالة المسوّدة: المقرر المختار مع ما رُوجع (لحساب ما بقي والمقترح)
+  const RD = useMemo(
+    () => (scope ? resolve({ ...review, scope, fdates: undefined }, auto, today) : null),
+    [scope, review, auto, today]
+  );
+  const sug = RD?.autoF ?? 1;
+  const goalOf = (iso: string) => {
+    const v = vals?.[iso];
+    return typeof v === "number" && v >= 0 ? v : sug;
+  };
+  const doneToday = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
+  const plan = RD ? planFaces(RD, goalOf, today, exam, Math.min(goalOf(today), doneToday)) : [];
+  const planOf = new Map(plan.map((d) => [d.iso, d]));
+  const fc = RD ? forecastF(plan, RD, exam, today) : null;
 
   const setDay = (iso: string, delta: number) => {
     setVals((prev) => {
       const cur = prev?.[iso];
-      const base = typeof cur === "number" && cur >= 0 ? cur : (sugDays[weekdayOf(iso)] ?? 0);
-      return { ...(prev ?? {}), [iso]: Math.max(0, Math.min(40, base + delta)) };
+      const base = typeof cur === "number" && cur >= 0 ? cur : sug;
+      return { ...(prev ?? {}), [iso]: Math.max(0, Math.min(200, base + delta)) };
     });
   };
   const isAuto =
     !!auto && !!scope && auto.from.surah === scope.from.surah && auto.from.ayah === scope.from.ayah && auto.to.surah === scope.to.surah && auto.to.ayah === scope.to.ayah;
-  const ok = !!scope && segs.length > 0 && list.some((iso) => goalOf(iso) > 0);
+  const ok = !!scope && list.some((iso) => goalOf(iso) > 0);
 
   const submit = () => {
     if (!scope || !ok) return;
@@ -1006,9 +1082,7 @@ function SetupSheet({
       ...review,
       started: true,
       scope: isAuto ? undefined : scope,
-      size: chosen,
-      dates: eff,
-      days: undefined,
+      fdates: Object.fromEntries(list.map((iso) => [iso, goalOf(iso)])),
       m: mode,
       done: flip ? [] : review.done,
     });
@@ -1058,7 +1132,9 @@ function SetupSheet({
           {ayahSel(ts, ta, setTa)}
         </div>
         <p className={`mt-2 text-xs font-bold ${scope ? "text-plum-700" : "text-amber-800"}`}>
-          {scope ? `${rangeLabel(scope.from, scope.to)} · ${facesOf(faces)}` : "اختاري البداية والنهاية (النهاية بعد البداية في السورة نفسها)"}
+          {scope
+            ? `${rangeLabel(scope.from, scope.to)} · ${facesOf(faces)}${RD && RD.leftFaces < RD.totalFaces - 0.01 ? ` · بقي منها ${facesOf(RD.leftFaces)}` : ""}`
+            : "اختاري البداية والنهاية (النهاية بعد البداية في السورة نفسها)"}
         </p>
         {auto && !isAuto && (
           <button
@@ -1076,64 +1152,38 @@ function SetupSheet({
         )}
       </div>
 
-      {/* ٢) حجم المقطع */}
-      <div className="mt-3 rounded-2xl border border-cream-dark p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">✂️ حجم المقطع</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {SIZES.map((z) => {
-            const off = !scope || counts[z.key] > MAX_SEGMENTS;
-            const on = chosen === z.key;
-            return (
-              <button
-                key={z.key}
-                type="button"
-                disabled={off}
-                onClick={() => setSize(z.key)}
-                className={`rounded-full border px-3 py-1.5 font-kufi text-xs font-bold transition disabled:opacity-35 ${
-                  on ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"
-                }`}
-              >
-                {z.label}
-                {scope && z.key === suggested && (
-                  <span className={`mr-1.5 rounded-full px-1.5 py-0.5 text-[9px] ${on ? "bg-white/25 text-white" : "bg-cream text-plum-700"}`}>مقترح لكِ</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {scope && (
-          <p className="mt-2 text-xs font-bold text-plum-700">
-            مقرركِ يصير {segText(segs.length)}، كل مقطع نحو {facesOf(Math.round(avg * 2) / 2)}
-          </p>
-        )}
-      </div>
-
-      {/* ٣) الأيام */}
+      {/* ٢) أوجه كل يوم */}
       <div className="mt-3 rounded-2xl border border-cream-dark p-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-kufi text-sm font-bold text-plum-800">🗓️ أيامكِ ومقدار كل يوم</p>
+          <p className="font-kufi text-sm font-bold text-plum-800">🗓️ كم وجهاً تراجعين كل يوم؟</p>
           {vals && (
-            <button type="button" onClick={() => setVals(null)} className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700">
+            <button type="button" onClick={() => setVals(null)} className="shrink-0 rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700">
               ↺ المقترح
             </button>
           )}
         </div>
-        <p className="mt-1 text-[11px] text-silver-600">من اليوم إلى ما قبل الاختبار. اجعلي لكل يوم ما يناسبه: يوماً ثقيلاً ويوماً خفيفاً، وصفراً ليوم الراحة.</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-silver-600">
+          من اليوم إلى ما قبل الاختبار. زيدي أو أنقصي لكل يوم ما يناسبه، وصفراً ليوم الراحة. وتحت كل يوم ما ستراجعينه فيه.
+        </p>
         <div className="mt-2 divide-y divide-cream">
           {list.map((iso) => {
             const v = goalOf(iso);
+            const what = dayWhat(planOf.get(iso), RD?.mode ?? "asc");
             return (
               <div key={iso} className="flex items-center justify-between gap-2 py-1.5">
-                <span className={`text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
-                  {dateLabel(iso)}
-                  {iso === today && <span className="mr-1.5 rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
+                <span className="min-w-0">
+                  <span className={`block text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
+                    {dateLabel(iso)}
+                    {iso === today && <span className="mr-1.5 rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
+                  </span>
+                  {what && <span className="mt-0.5 block text-[11px] leading-relaxed text-plum-700">{what}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <StepBtn onClick={() => setDay(iso, -1)} disabled={v <= 0}>
                     −
                   </StepBtn>
-                  <span className={`min-w-20 text-center font-kufi text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
-                    {v > 0 ? segText(v) : "راحة"}
+                  <span className={`min-w-[4.5rem] text-center font-kufi text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
+                    {v > 0 ? facesOf(v) : "راحة"}
                   </span>
                   <StepBtn onClick={() => setDay(iso, 1)}>+</StepBtn>
                 </span>
@@ -1141,19 +1191,19 @@ function SetupSheet({
             );
           })}
         </div>
-        {scope && (
+        {scope && fc && (
           <p
             className={`mt-2 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${
-              remaining === 0 || fc.finish ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"
+              fc.finish ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"
             }`}
           >
-            {remaining === 0
+            {fc.left <= 0
               ? "🌟 راجعتِ مقرركِ كاملاً، وهذا ترتيب مراجعتكِ الثانية"
               : fc.finish
                 ? fc.spare > 0
                   ? `✅ بهذا الترتيب تُتمّين مقرركِ ويبقى ${dayText(fc.spare)} قبل الاختبار للمراجعة الثانية`
                   : "✅ بهذا الترتيب تُتمّين مقرركِ قبل الاختبار بيوم"
-                : `⏱️ بهذا الترتيب تراجعين ${segText(Math.floor(fc.capacity))} من ${segText(remaining)}. زيدي يوماً أو مقطعاً لتُتمّي مقرركِ`}
+                : `⏱️ بهذا الترتيب تراجعين ${facesOf(fc.planned)} من ${facesOf(fc.left)}. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`}
           </p>
         )}
       </div>
