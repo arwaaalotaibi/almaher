@@ -871,3 +871,26 @@ export function cutAt(lo: number, hi: number, k: number, mode: RMode): number {
   const r = advanceByFaces(posAt(lo, mode), Math.max(0.25, k), mode);
   return Math.min(hi, Math.max(lo, pidx(r.end, mode)));
 }
+
+/* ===== أوجه اليوم: تُحسب ممّا هو مراجَع فعلاً بتاريخ اليوم (لا من عدّاد) =====
+   فمراجعة الموضع مرتين لا تُضاعَف، والتراجع عنه يُنقصه تماماً. */
+export function todayFaces(st: ReviewState, today: string): number {
+  let t = 0;
+  for (const e of st.done) {
+    if (e.d !== today || !okPos(e.a) || !okPos(e.b)) continue;
+    const mode: RMode = st.m ?? (e.a.surah > e.b.surah ? "surahDesc" : "asc");
+    if (pidx(e.b, mode) < pidx(e.a, mode)) continue;
+    t += rangeFaces(e.a, e.b, mode);
+  }
+  return Math.round(t * 4) / 4;
+}
+/** يطابق سجلّ اليوم مع الواقع قبل الحفظ (يقرؤه تذكير الخادم) */
+export function syncToday(st: ReviewState, today: string): ReviewState {
+  const f = todayFaces(st, today);
+  const prev = st.log[today];
+  if ((prev?.f ?? 0) === f) return st;
+  const log = { ...st.log };
+  if (f > 0) log[today] = { f, n: prev?.n ?? 0 };
+  else delete log[today];
+  return { ...st, log };
+}

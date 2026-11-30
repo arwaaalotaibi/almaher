@@ -40,6 +40,8 @@ import {
   scopeMode,
   segText,
   streak,
+  syncToday,
+  todayFaces,
   unmark,
   validScope,
   type PlanDayF,
@@ -117,7 +119,7 @@ export function ExamReviewStrip({
   else if (review?.started) {
     const R = resolve(review, autoScope(prog.desc, prog.nextHifzFrom, prog.hasData), today);
     const goal = R.goalF(today);
-    const doneF = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
+    const doneF = todayFaces(review, today);
     line =
       goal <= 0
         ? `راجعتِ ${ar(R.pct)}٪ من مقرركِ`
@@ -197,7 +199,8 @@ export function ExamReviewCard({
   }, [studentId, exam]);
 
   const save = (next: ReviewState) => {
-    const st = { ...next, u: Date.now() };
+    // سجلّ اليوم يطابق ما هو مراجَع فعلاً (فالتراجع يُنقصه، والتكرار لا يضاعفه)
+    const st = syncToday({ ...next, u: Date.now() }, isoOf(new Date()));
     setReview(st);
     writeLocal(studentId, st);
     if (timer.current) window.clearTimeout(timer.current);
@@ -306,7 +309,7 @@ export function ExamReviewCard({
   /* ===== البطاقة ===== */
   const mode = R.mode;
   const goal = R.goalF(today);
-  const doneF = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
+  const doneF = todayFaces(review, today);
   const leftToday = Math.max(0, goal - doneF);
   // مقدار القطعة: ما بقي من هدف اليوم، وإن اكتمل فبمقدار يوم (لمن أرادت الزيادة)
   const chunk = leftToday >= 0.25 ? leftToday : Math.max(1, goal || R.autoF);
@@ -1170,7 +1173,7 @@ function SetupSheet({
     const v = vals?.[iso];
     return typeof v === "number" && v >= 0 ? v : sug;
   };
-  const doneToday = Math.round((review.log[today]?.f ?? 0) * 4) / 4;
+  const doneToday = todayFaces(review, today);
   const plan = RD ? planFaces(RD, goalOf, today, exam, Math.min(goalOf(today), doneToday)) : [];
   const planOf = new Map(plan.map((d) => [d.iso, d]));
   const fc = RD ? forecastF(plan, RD, exam, today) : null;
