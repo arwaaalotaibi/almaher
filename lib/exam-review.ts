@@ -43,7 +43,8 @@ export interface ReviewState {
   started?: boolean;
   scope?: ReviewScope; // غير محدَّد = المقترح تلقائياً
   size?: SizeKey; // غير محدَّد = المقترح
-  days?: number[]; // مقاطع كل يوم بترتيب getDay() (الأحد=0) — غير محدَّد = المقترح
+  days?: number[]; // (قديم) مقاطع كل يوم من الأسبوع بترتيب getDay() — يُرجع إليه إن لم يُحدَّد التاريخ
+  dates?: Record<string, number>; // مقاطع كل يوم بتاريخه (yyyy-mm-dd) — ما تختاره الطالبة
   m?: RMode; // اتجاه المسار الذي خُزّنت به الفترات
   done: Interval[];
   log: Record<string, { f: number; n: number }>; // ما رُوجع في كل يوم: أوجه ومقاطع
@@ -285,13 +286,13 @@ export interface Forecast {
 }
 
 /** هل يكفي ترتيبها؟ remaining = مقاطع لم تكتمل، doneToday = ما أتمّته اليوم من مقاطع */
-export function forecast(days: number[], remaining: number, today: string, exam: string, doneToday = 0): Forecast {
+export function forecast(goalOf: (iso: string) => number, remaining: number, today: string, exam: string, doneToday = 0): Forecast {
   const daysLeft = Math.max(0, daysBetween(today, exam));
   let cap = 0;
   let finish: string | null = remaining <= 0 ? today : null;
   for (let k = 0; k < daysLeft; k++) {
     const iso = addDays(today, k);
-    let c = Math.max(0, days[weekdayOf(iso)] ?? 0);
+    let c = Math.max(0, goalOf(iso) || 0);
     if (k === 0) c = Math.max(0, c - doneToday);
     cap += c;
     if (!finish && cap >= remaining - 1e-6) finish = iso;
@@ -343,6 +344,7 @@ export interface Resolved {
   segs: Segment[];
   sts: SegStatus[];
   days: number[];
+  goalOf: (iso: string) => number; // هدف يوم بعينه: ما حدّدته لتاريخه، وإلا المقترح
   totalFaces: number;
   doneFaces: number;
   pct: number;
@@ -367,6 +369,11 @@ export function resolve(st: ReviewState, auto: ReviewScope | null, today: string
     Array.isArray(st.days) && st.days.length === 7 && st.days.some((x) => x > 0)
       ? st.days.map((x) => Math.max(0, Math.min(99, Math.round(Number(x) || 0))))
       : autoDays(segs.length, today, st.exam);
+  const dates = st.dates && typeof st.dates === "object" ? st.dates : {};
+  const goalOf = (iso: string): number => {
+    const v = dates[iso];
+    return typeof v === "number" && v >= 0 ? Math.min(99, Math.round(v)) : (days[weekdayOf(iso)] ?? 0);
+  };
   const doneFaces = sts.reduce((a, s) => a + s.doneFaces, 0);
   const sumFaces = segs.reduce((a, s) => a + s.faces, 0);
   const remaining = sts.filter((s) => s.state !== "done").length;
@@ -377,6 +384,7 @@ export function resolve(st: ReviewState, auto: ReviewScope | null, today: string
     segs,
     sts,
     days,
+    goalOf,
     totalFaces,
     doneFaces,
     pct: sumFaces > 0 ? Math.min(100, Math.round((doneFaces / sumFaces) * 100)) : 0,
@@ -399,4 +407,79 @@ export function markReviewed(st: ReviewState, mode: RMode, seg: Segment, a: Pos,
     done: addInterval(base, { a, b, r, d: today }, mode),
     log: count ? { ...st.log, [today]: { f: prev.f + faces, n: prev.n + share } } : st.log,
   };
+}
+
+/* ===== 📝 مقطع من اختيار الطالبة ===== */
+/** مقارنة بترتيب المصحف */
+const mushafBefore = (a: Pos, b: Pos) => a.surah < b.surah || (a.surah === b.surah && a.ayah <= b.ayah);
+
+/** ما اختارته (من آية إلى آية بترتيب المصحف) كفترات على مسار المقرر، مقصوصةً على حدوده.
+    المسار النازل بالسور لا يجعل المدى المصحفي متّصلاً دائماً، فيُقسَّم بالسور ثم يُدمج المتجاور */
+export function customRanges(sc: ReviewScope, x: Pos, y: Pos): { ranges: [number, number][]; picked: number; inside: number } {
+  if (!validScope(sc) || !okPos(x) || !okPos(y)) return { ranges: [], picked: 0, inside: 0 };
+  const mode = scopeMode(sc);
+  const [a, b] = mushafBefore(x, y) ? [x, y] : [y, x];
+  const S = pidx(sc.from, mode);
+  const E = pidx(sc.to, mode);
+  const raw: [number, number][] = [];
+  let picked = 0;
+  for (let s = a.surah; s <= b.surah; s++) {
+    const lo = s === a.surah ? a.ayah : 1;
+    const hi = s === b.surah ? b.ayah : lastAyah(s);
+    if (hi < lo) continue;
+    picked += hi - lo + 1;
+    raw.push([pidx({ surah: s, ayah: lo }, mode), pidx({ surah: s, ayah: hi }, mode)]);
+  }
+  raw.sort((p, q) => p[0] - q[0]);
+  const ranges: [number, number][] = [];
+  let inside = 0;
+  for (const [l0, h0] of raw) {
+    const l = Math.max(l0, S);
+    const h = Math.min(h0, E);
+    if (h < l) continue;
+    inside += h - l + 1;
+    const last = ranges[ranges.length - 1];
+    if (last && last[1] + 1 === l) last[1] = h;
+    else ranges.push([l, h]);
+  }
+  return { ranges, picked, inside };
+}
+
+export function customFaces(sc: ReviewScope, ranges: [number, number][]): number {
+  const mode = scopeMode(sc);
+  return Math.round(ranges.reduce((t, [l, h]) => t + rangeFaces(posAt(l, mode), posAt(h, mode), mode), 0) * 4) / 4;
+}
+
+/** تسجيل مراجعة مقطع من اختيارها */
+export function markCustom(st: ReviewState, R: Resolved, x: Pos, y: Pos, r: Rating, today: string): ReviewState | null {
+  if (!R.scope) return null;
+  const mode = R.mode;
+  const { ranges } = customRanges(R.scope, x, y);
+  if (!ranges.length) return null;
+  let done = st.m && st.m !== mode ? [] : st.done;
+  let faces = 0;
+  let n = 0;
+  for (const [l, h] of ranges) {
+    const a = posAt(l, mode);
+    const b = posAt(h, mode);
+    done = addInterval(done, { a, b, r, d: today }, mode);
+    faces += rangeFaces(a, b, mode);
+    for (const s of R.segs) {
+      const ov = Math.min(h, s.hi) - Math.max(l, s.lo) + 1;
+      if (ov > 0) n += ov / (s.hi - s.lo + 1);
+    }
+  }
+  const prev = st.log[today] ?? { f: 0, n: 0 };
+  return { ...st, m: mode, u: Date.now(), done, log: { ...st.log, [today]: { f: prev.f + faces, n: prev.n + n } } };
+}
+
+/** أيام المراجعة بتواريخها: من اليوم إلى ما قبل الاختبار بيوم */
+export function reviewDates(today: string, exam: string): string[] {
+  const n = Math.max(0, daysBetween(today, exam));
+  return Array.from({ length: Math.min(n, 60) }, (_, k) => addDays(today, k));
+}
+/** «الإثنين ٣٠ نوفمبر» */
+export function dateLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
 }

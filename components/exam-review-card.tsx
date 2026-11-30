@@ -12,18 +12,23 @@ import {
   autoScope,
   autoSize,
   buildSegments,
+  customFaces,
+  customRanges,
+  dateLabel,
   dayText,
   daysBetween,
   emptyReview,
   facesOf,
   forecast,
   isoOf,
+  markCustom,
   markReviewed,
   partialEnd,
   posAt,
   queue,
   rangeLabel,
   resolve,
+  reviewDates,
   scopeFaces,
   scopeMode,
   segStatus,
@@ -32,6 +37,7 @@ import {
   validScope,
   weekdayOf,
   type Rating,
+  type Resolved,
   type ReviewScope,
   type ReviewState,
   type SegStatus,
@@ -56,17 +62,6 @@ const RATE_CLS: Record<Rating, string> = {
   r: "border-red-200 bg-red-50 text-red-800",
 };
 const RATE_LABEL: Record<Rating, string> = { g: "متقن", y: "متوسط", r: "يحتاج إعادة" };
-// السبت أول الأسبوع
-const WEEK: { d: number; label: string }[] = [
-  { d: 6, label: "السبت" },
-  { d: 0, label: "الأحد" },
-  { d: 1, label: "الإثنين" },
-  { d: 2, label: "الثلاثاء" },
-  { d: 3, label: "الأربعاء" },
-  { d: 4, label: "الخميس" },
-  { d: 5, label: "الجمعة" },
-];
-
 function readLocal(id: string): ReviewState | null {
   try {
     const raw = window.localStorage.getItem(localKey(id));
@@ -105,6 +100,7 @@ export function ExamReviewCard({
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
   const [partK, setPartK] = useState(1);
   const [praise, setPraise] = useState("");
+  const [customOpen, setCustomOpen] = useState(false);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -195,10 +191,10 @@ export function ExamReviewCard({
   const mode = R.mode;
   const q = queue(R.sts, today);
   const next = q[0];
-  const goal = R.days[weekdayOf(today)] ?? 0;
+  const goal = R.goalOf(today);
   const doneN = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
   const doneF = review.log[today]?.f ?? 0;
-  const fc = forecast(R.days, R.remaining, today, exam, Math.min(goal, doneN));
+  const fc = forecast(R.goalOf, R.remaining, today, exam, Math.min(goal, doneN));
   const st7 = streak(review.log, today);
   const counts = {
     g: R.sts.filter((s) => s.state === "done" && s.rating === "g").length,
@@ -332,6 +328,16 @@ export function ExamReviewCard({
           )
         )}
 
+        {R.segs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCustomOpen(true)}
+            className="mt-2 w-full rounded-xl border border-dashed border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
+          >
+            📝 راجعتُ مقطعاً من اختياري
+          </button>
+        )}
+
         {/* الخريطة */}
         {R.segs.length > 0 && (
           <div className="mt-4">
@@ -347,7 +353,7 @@ export function ExamReviewCard({
                       type="button"
                       onClick={() => open(s.seg.i, "pick")}
                       className={`${base} border-emerald-200 text-emerald-800`}
-                      style={{ background: `linear-gradient(to left, var(--color-emerald-100) ${p}%, var(--color-cream) ${p}%)` }}
+                      style={{ background: `linear-gradient(to left, var(--color-emerald-200) ${p}%, var(--color-cream) ${p}%)` }}
                       aria-label={`المقطع ${s.seg.i + 1} راجعتِ بعضه`}
                     >
                       {ar(s.seg.i + 1)}
@@ -456,7 +462,117 @@ export function ExamReviewCard({
       </Sheet>
 
       {setupOpen && <SetupSheet review={review} auto={auto} today={today} exam={exam} onClose={() => setSetupOpen(false)} onSave={save} />}
+      {customOpen && (
+        <CustomSheet
+          R={R}
+          start={next ? remOf(next).a : R.scope?.from}
+          onClose={() => setCustomOpen(false)}
+          onPick={(x, y, rating) => {
+            const nx = markCustom(review, R, x, y, rating, today);
+            if (!nx) return;
+            save(nx);
+            setCustomOpen(false);
+            setPraise(rating === "g" ? "ما شاء الله، ثبّتكِ الله 🌟" : rating === "y" ? "أحسنتِ، وسيعود لكِ لتقوّيه 💪" : "لا بأس، سيعود لكِ قريباً لتعيديه 🤍");
+            window.setTimeout(() => setPraise(""), 3500);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/* ================== 📝 مقطع من اختياري ================== */
+type P2 = { surah: number; ayah: number };
+function CustomSheet({
+  R,
+  start,
+  onClose,
+  onPick,
+}: {
+  R: Resolved;
+  start: P2 | undefined;
+  onClose: () => void;
+  onPick: (x: P2, y: P2, rating: Rating) => void;
+}) {
+  const [fs, setFs] = useState(start?.surah ?? 0);
+  const [fa, setFa] = useState(start?.ayah ?? 1);
+  const [ts, setTs] = useState(start?.surah ?? 0);
+  const [ta, setTa] = useState(start ? (SURAH_AYAHS[start.surah - 1] ?? 1) : 1);
+  const picked = fs > 0 && ts > 0;
+  const x = { surah: fs, ayah: fa };
+  const y = { surah: ts, ayah: ta };
+  const c = useMemo(
+    () => (picked && R.scope ? customRanges(R.scope, { surah: fs, ayah: fa }, { surah: ts, ayah: ta }) : null),
+    [picked, R.scope, fs, fa, ts, ta]
+  );
+  const faces = c && R.scope ? customFaces(R.scope, c.ranges) : 0;
+  const ok = !!c && c.inside > 0;
+  // بترتيب المصحف للعرض
+  const [a, b] = fs < ts || (fs === ts && fa <= ta) ? [x, y] : [y, x];
+  const sel = (v: number, on: (n: number) => void) => (
+    <select className={inputCls} value={v} onChange={(e) => on(Number(e.target.value))}>
+      <option value={0}>السورة…</option>
+      {SURAHS.map((s, i) => (
+        <option key={s} value={i + 1}>
+          {s}
+        </option>
+      ))}
+    </select>
+  );
+  const aySel = (surah: number, v: number, on: (n: number) => void) => (
+    <select className={inputCls} value={v} onChange={(e) => on(Number(e.target.value))} disabled={!surah}>
+      {Array.from({ length: Math.max(1, SURAH_AYAHS[surah - 1] ?? 1) }, (_, i) => i + 1).map((n) => (
+        <option key={n} value={n}>
+          آية {ar(n)}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <Sheet open onClose={onClose} title="مقطع من اختياري">
+      <p className="text-xs leading-relaxed text-silver-600">حدّدي ما راجعتِه من أي موضع في مقرركِ: سورة كاملة، أو من آية إلى آية.</p>
+      <p className="mt-3 text-xs font-bold text-plum-700">من</p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        {sel(fs, (n) => {
+          setFs(n);
+          setFa(1);
+        })}
+        {aySel(fs, fa, setFa)}
+      </div>
+      <p className="mt-2 text-xs font-bold text-plum-700">إلى</p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        {sel(ts, (n) => {
+          setTs(n);
+          setTa(SURAH_AYAHS[n - 1] ?? 1);
+        })}
+        {aySel(ts, ta, setTa)}
+      </div>
+      {picked && c && (
+        <p className={`mt-3 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${ok ? "bg-plum-50 text-plum-700" : "bg-amber-50 text-amber-800"}`}>
+          {!ok
+            ? "هذا الموضع خارج مقرركِ. عدّلي مقرركِ من «عدّلي ترتيبي» إن أردتِ إضافته"
+            : c.inside < c.picked
+              ? `${rangeLabel(a, b)} · يُحسب منه ما في مقرركِ فقط: ${facesOf(faces)}`
+              : `${rangeLabel(a, b)} · ${facesOf(faces)}`}
+        </p>
+      )}
+      <p className="mt-4 text-center font-kufi text-sm font-bold text-plum-800">كيف كان حفظكِ؟</p>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {RATINGS.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            disabled={!ok}
+            onClick={() => onPick(x, y, r.key)}
+            className={`rounded-2xl border px-1 py-3 font-kufi text-sm font-bold transition active:scale-95 disabled:opacity-40 ${r.cls}`}
+          >
+            <span className="block text-lg">{r.icon}</span>
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">يتلوّن في خريطتكِ ما غطّاه اختياركِ، ويُحسب في نسبتكِ وهدف يومكِ.</p>
+    </Sheet>
   );
 }
 
@@ -495,9 +611,19 @@ function SetupSheet({
   const [ts, setTs] = useState(init?.to.surah ?? 0);
   const [ta, setTa] = useState(init?.to.ayah ?? 1);
   const [size, setSize] = useState<SizeKey | null>(review.size ?? null);
-  const [days, setDays] = useState<number[] | null>(
-    Array.isArray(review.days) && review.days.length === 7 && review.days.some((x) => x > 0) ? review.days : null
-  );
+  const list = useMemo(() => reviewDates(today, exam), [today, exam]);
+  // مقدار كل يوم بتاريخه — null = المقترح
+  const [vals, setVals] = useState<Record<string, number> | null>(() => {
+    const hasDates = !!review.dates && Object.keys(review.dates).length > 0;
+    const wk = Array.isArray(review.days) && review.days.length === 7 && review.days.some((x) => x > 0) ? review.days : null;
+    if (!hasDates && !wk) return null;
+    const m: Record<string, number> = {};
+    for (const iso of reviewDates(today, exam)) {
+      const v = review.dates?.[iso];
+      m[iso] = typeof v === "number" ? v : wk ? (wk[weekdayOf(iso)] ?? 0) : -1;
+    }
+    return m;
+  });
 
   const scope: ReviewScope | null = useMemo(() => {
     const sc = { from: { surah: fs, ayah: fa }, to: { surah: ts, ayah: ta } };
@@ -513,7 +639,15 @@ function SetupSheet({
   const chosen: SizeKey = size && counts[size] <= MAX_SEGMENTS ? size : suggested;
   const segs = useMemo(() => (scope ? buildSegments(scope, chosen) : []), [scope, chosen]);
   const sugDays = useMemo(() => autoDays(segs.length, today, exam), [segs.length, today, exam]);
-  const d = days ?? sugDays;
+  const eff = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const iso of list) {
+      const v = vals?.[iso];
+      m[iso] = typeof v === "number" && v >= 0 ? v : (sugDays[weekdayOf(iso)] ?? 0);
+    }
+    return m;
+  }, [list, vals, sugDays]);
+  const goalOf = (iso: string) => eff[iso] ?? 0;
   const remaining = useMemo(() => {
     if (!scope) return 0;
     const mode = scopeMode(scope);
@@ -521,19 +655,19 @@ function SetupSheet({
     return segs.filter((s) => segStatus(s, done, mode).state !== "done").length;
   }, [scope, segs, review.done, review.m]);
   const doneToday = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
-  const fc = forecast(d, remaining, today, exam, Math.min(d[weekdayOf(today)] ?? 0, doneToday));
+  const fc = forecast(goalOf, remaining, today, exam, Math.min(goalOf(today), doneToday));
   const avg = segs.length ? faces / segs.length : 0;
 
-  const setDay = (wd: number, delta: number) => {
-    setDays((prev) => {
-      const nextDays = [...(prev ?? sugDays)];
-      nextDays[wd] = Math.max(0, Math.min(40, (nextDays[wd] ?? 0) + delta));
-      return nextDays;
+  const setDay = (iso: string, delta: number) => {
+    setVals((prev) => {
+      const cur = prev?.[iso];
+      const base = typeof cur === "number" && cur >= 0 ? cur : (sugDays[weekdayOf(iso)] ?? 0);
+      return { ...(prev ?? {}), [iso]: Math.max(0, Math.min(40, base + delta)) };
     });
   };
   const isAuto =
     !!auto && !!scope && auto.from.surah === scope.from.surah && auto.from.ayah === scope.from.ayah && auto.to.surah === scope.to.surah && auto.to.ayah === scope.to.ayah;
-  const ok = !!scope && segs.length > 0 && d.some((x) => x > 0);
+  const ok = !!scope && segs.length > 0 && list.some((iso) => goalOf(iso) > 0);
 
   const submit = () => {
     if (!scope || !ok) return;
@@ -544,7 +678,8 @@ function SetupSheet({
       started: true,
       scope: isAuto ? undefined : scope,
       size: chosen,
-      days: d,
+      dates: eff,
+      days: undefined,
       m: mode,
       done: flip ? [] : review.done,
     });
@@ -648,30 +783,30 @@ function SetupSheet({
       <div className="mt-3 rounded-2xl border border-cream-dark p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="font-kufi text-sm font-bold text-plum-800">🗓️ أيامكِ ومقدار كل يوم</p>
-          {days && (
-            <button type="button" onClick={() => setDays(null)} className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700">
+          {vals && (
+            <button type="button" onClick={() => setVals(null)} className="rounded-full bg-cream px-2.5 py-1 text-[11px] font-bold text-plum-700">
               ↺ المقترح
             </button>
           )}
         </div>
-        <p className="mt-1 text-[11px] text-silver-600">اجعلي لكل يوم ما يناسبه: يوماً ثقيلاً ويوماً خفيفاً، وصفراً ليوم الراحة.</p>
+        <p className="mt-1 text-[11px] text-silver-600">من اليوم إلى ما قبل الاختبار. اجعلي لكل يوم ما يناسبه: يوماً ثقيلاً ويوماً خفيفاً، وصفراً ليوم الراحة.</p>
         <div className="mt-2 divide-y divide-cream">
-          {WEEK.map((w) => {
-            const v = d[w.d] ?? 0;
+          {list.map((iso) => {
+            const v = goalOf(iso);
             return (
-              <div key={w.d} className="flex items-center justify-between gap-2 py-1.5">
+              <div key={iso} className="flex items-center justify-between gap-2 py-1.5">
                 <span className={`text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
-                  {w.label}
-                  {w.d === weekdayOf(today) && <span className="mr-1.5 text-[10px] text-silver-600">اليوم</span>}
+                  {dateLabel(iso)}
+                  {iso === today && <span className="mr-1.5 rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] text-plum-700">اليوم</span>}
                 </span>
-                <span className="flex items-center gap-2">
-                  <StepBtn onClick={() => setDay(w.d, -1)} disabled={v <= 0}>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <StepBtn onClick={() => setDay(iso, -1)} disabled={v <= 0}>
                     −
                   </StepBtn>
-                  <span className={`min-w-24 text-center font-kufi text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
+                  <span className={`min-w-20 text-center font-kufi text-sm font-bold ${v > 0 ? "text-plum-800" : "text-silver-500"}`}>
                     {v > 0 ? segText(v) : "راحة"}
                   </span>
-                  <StepBtn onClick={() => setDay(w.d, 1)}>+</StepBtn>
+                  <StepBtn onClick={() => setDay(iso, 1)}>+</StepBtn>
                 </span>
               </div>
             );
