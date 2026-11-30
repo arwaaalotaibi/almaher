@@ -483,3 +483,12 @@ export function dateLabel(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
 }
+
+/** تظهر مراجعة الاختبار قبله بهذه المدة على الأكثر، وتختفي بعده */
+export const SHOW_DAYS_BEFORE = 45;
+/** هل وقت مراجعة الاختبار الآن؟ (من قبله بـ٤٥ يوماً إلى يومه) */
+export function examReviewActive(exam: string | undefined, today: string): boolean {
+  if (!exam || !today) return false;
+  const left = daysBetween(today, exam);
+  return left >= 0 && left <= SHOW_DAYS_BEFORE;
+}

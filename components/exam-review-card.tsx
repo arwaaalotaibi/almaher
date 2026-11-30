@@ -7,6 +7,7 @@ import type { Progress } from "@/lib/progress";
 import { SURAHS, SURAH_AYAHS } from "@/lib/surahs";
 import {
   MAX_SEGMENTS,
+  SHOW_DAYS_BEFORE,
   SIZES,
   autoDays,
   autoScope,
@@ -18,6 +19,7 @@ import {
   dayText,
   daysBetween,
   emptyReview,
+  examReviewActive,
   facesOf,
   forecast,
   isoOf,
@@ -48,8 +50,6 @@ import { PrimaryBtn, Sheet, inputCls } from "./ui";
 const ar = (n: number) => n.toLocaleString("ar-EG", { maximumFractionDigits: 2 });
 const BLOB_KEY = "exam-review";
 const localKey = (id: string) => `almaher-exam-review-${id}`;
-/** تظهر البطاقة قبل الاختبار بهذه المدة على الأكثر */
-const SHOW_DAYS_BEFORE = 45;
 
 const RATINGS: { key: Rating; icon: string; label: string; cls: string }[] = [
   { key: "g", icon: "🟢", label: "متقن", cls: "border-emerald-200 bg-emerald-50 text-emerald-800" },
@@ -82,6 +82,56 @@ const sane = (v: ReviewState | null): ReviewState | null =>
   v && v.v === 1 && Array.isArray(v.done) && typeof v.exam === "string"
     ? { ...v, log: v.log && typeof v.log === "object" ? v.log : {}, u: Number(v.u) || 0 }
     : null;
+
+/** سطر صغير في «خطتي» يذكّر بمراجعة الاختبار ويفتح تبويبها — يقرأ ما على الجهاز فقط */
+export function ExamReviewStrip({
+  studentId,
+  halaqa,
+  prog,
+  onOpen,
+}: {
+  studentId: string;
+  halaqa: Halaqa | undefined;
+  prog: Pick<Progress, "desc" | "nextHifzFrom" | "hasData">;
+  onOpen: () => void;
+}) {
+  const exam = halaqa?.examDate ?? "";
+  const [today, setToday] = useState("");
+  const [review, setReview] = useState<ReviewState | null>(null);
+  useEffect(() => {
+    setToday(isoOf(new Date()));
+    const v = sane(readLocal(studentId));
+    setReview(v && v.exam === exam ? v : null);
+  }, [studentId, exam]);
+  if (!examReviewActive(exam, today)) return null;
+  const left = daysBetween(today, exam);
+  let line = "رتّبي مراجعتكِ للاختبار";
+  if (left === 0) line = "اليوم اختباركِ، وفّقكِ الله";
+  else if (review?.started) {
+    const R = resolve(review, autoScope(prog.desc, prog.nextHifzFrom, prog.hasData), today);
+    const goal = R.goalOf(today);
+    const doneN = Math.floor((review.log[today]?.n ?? 0) + 1e-6);
+    line =
+      goal <= 0
+        ? `راجعتِ ${ar(R.pct)}٪ من مقرركِ`
+        : doneN >= goal
+          ? "أتممتِ هدف اليوم ✅"
+          : `هدف اليوم ${segText(goal)} · أتممتِ ${ar(doneN)}`;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="card mb-4 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-right transition active:scale-[0.99]"
+    >
+      <span className="min-w-0">
+        <span className="block font-kufi text-sm font-bold text-plum-800">🏁 مراجعة الاختبار{left > 0 ? ` · باقي ${dayText(left)}` : ""}</span>
+        <span className="mt-0.5 block text-xs font-bold text-plum-700">{line}</span>
+      </span>
+      <span className="shrink-0 rounded-full bg-plum-600 px-3 py-1.5 font-kufi text-xs font-bold text-white">افتحي</span>
+    </button>
+  );
+}
 
 /** 🧭 مراجعة الاختبار — للطالبة فقط */
 export function ExamReviewCard({
@@ -165,7 +215,7 @@ export function ExamReviewCard({
       <>
         <div className="card mb-4 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-kufi text-base font-bold text-plum-800">🧭 مراجعة الاختبار</span>
+            <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
             <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-plum-700">
@@ -269,7 +319,7 @@ export function ExamReviewCard({
     <>
       <div className="card mb-4 rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-kufi text-base font-bold text-plum-800">🧭 مراجعة الاختبار</span>
+          <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
           <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
         </div>
         {R.scope && (

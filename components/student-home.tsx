@@ -59,7 +59,8 @@ import { computeProgress, murajaVerdict, partVerdict, sessionVerdict, withActual
 import { amountLabel, PLAN_UNITS, unitOf } from "@/lib/units";
 import { facesLabel } from "@/lib/arabic";
 import { TermPlanCard } from "./term-plan-card";
-import { ExamReviewCard } from "./exam-review-card";
+import { ExamReviewCard, ExamReviewStrip } from "./exam-review-card";
+import { examReviewActive, isoOf } from "@/lib/exam-review";
 
 /** شاشة الطالبة: تدخل برمزها فتُعرض أهدافها مباشرة (قراءة فقط) */
 // تبويبات صفحة الطالبة
@@ -77,6 +78,8 @@ const QURAN_SECTIONS = [
   { key: "plan", icon: "📅", label: "خطتي" },
   { key: "listen", icon: "🎧", label: "مسمّعي" },
   { key: "journey", icon: "🧭", label: "رحلتي" },
+  // 🏁 يظهر قبيل الاختبار فقط ويختفي بعده
+  { key: "review", icon: "🏁", label: "مراجعتي" },
 ] as const;
 type QuranSec = (typeof QURAN_SECTIONS)[number]["key"];
 
@@ -219,6 +222,8 @@ export function StudentHome() {
   }
   const schedule = halaqa ? buildSchedule(halaqa, me.plan) : null;
   const prog = computeProgress(me, recitations, halaqa);
+  // 🏁 وقت مراجعة الاختبار (قبله بـ٤٥ يوماً إلى يومه)
+  const reviewOn = examReviewActive(halaqa?.examDate, isoOf(new Date()));
   const myRecs = recitations.filter((r) => r.studentId === me.id);
   const logFor = (d: Date) =>
     recitations.find((r) => r.studentId === me.id && r.date === dateKey(d));
@@ -502,7 +507,7 @@ export function StudentHome() {
         <section>
           {/* أقسام القرآن — تخفيف الازدحام: كل شاشة تعرض القليل المريح */}
           <div className="mb-4 flex gap-1 rounded-2xl bg-cream p-1">
-            {QURAN_SECTIONS.map((s) => (
+            {QURAN_SECTIONS.filter((s) => s.key !== "review" || reviewOn).map((s) => (
               <button
                 key={s.key}
                 type="button"
@@ -522,8 +527,8 @@ export function StudentHome() {
           {/* 📅 خطتي (أولاً): الترحيب ثم مطلوب اللقاء القادم ثم سجلّ التسميع، وبعدها خطة الفصل أدناه */}
           {quranSec === "plan" && (
             <>
-          {/* 🧭 مراجعة الاختبار — تظهر قبيل الاختبار وتختفي بعده */}
-          <ExamReviewCard studentId={me.id} halaqa={halaqa} prog={prog} />
+          {/* 🏁 تذكير صغير بمراجعة الاختبار يفتح تبويبها */}
+          {reviewOn && <ExamReviewStrip studentId={me.id} halaqa={halaqa} prog={prog} onOpen={() => setQuranSec("review")} />}
           {/* ترحيب بالفصل الجديد — يظهر حتى أول تسجيل تسميع فيه */}
           {(() => {
             const wasArchived = terms.some((t) =>
@@ -631,6 +636,9 @@ export function StudentHome() {
 
           {/* 🎧 مسمّعي — الاستماع والتكرار */}
           {quranSec === "listen" && <MemorizePanel />}
+
+          {/* 🏁 مراجعتي: مراجعة الاختبار */}
+          {quranSec === "review" && reviewOn && <ExamReviewCard studentId={me.id} halaqa={halaqa} prog={prog} />}
 
           {/* رحلتي — الخريطة والتحفيز كاملاً */}
           {quranSec === "journey" && (
