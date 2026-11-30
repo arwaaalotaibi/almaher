@@ -72,6 +72,28 @@ export interface ReviewState {
   /** 👆 «أرتّب بنفسي»: مدَيات على المسار (بفهرسَي البداية والنهاية) بالترتيب الذي اختارته؛
       تُراجَع أولاً بهذا الترتيب، وما عداها بعدها بالترتيب المعتاد */
   prio?: [number, number][];
+  /** 📒 مواضع أخطائها: ما كتبته أو أضافه «اختبري نفسكِ» */
+  notes?: ReviewNote[];
+}
+
+export type NoteType = "forget" | "similar" | "tashkeel" | "link";
+export const NOTE_TYPES: { key: NoteType; icon: string; label: string }[] = [
+  { key: "forget", icon: "💭", label: "نسيان" },
+  { key: "similar", icon: "🔀", label: "تشابه" },
+  { key: "tashkeel", icon: "✍️", label: "تشكيل" },
+  { key: "link", icon: "🔗", label: "ربط" },
+];
+/** موضع خطأ: من آية إلى آية في سورة واحدة */
+export interface ReviewNote {
+  id: string;
+  s: number; // السورة
+  a: number; // من آية
+  b: number; // إلى آية
+  t?: NoteType;
+  x?: string; // ملاحظة قصيرة
+  d: string; // يوم الإضافة
+  ok?: string; // يوم الإتقان
+  q?: boolean; // أضافه «اختبري نفسكِ»
 }
 
 export const emptyReview = (exam: string): ReviewState => ({ v: 1, exam, u: 0, done: [], log: {} });
@@ -582,8 +604,18 @@ function lastInScope(sc: ReviewScope, surah: number): number {
   return surah === sc.to.surah ? Math.min(sc.to.ayah, lastAyah(surah)) : lastAyah(surah);
 }
 /** سؤال عشوائي من المقرر: الأضعف (🔴 ثم 🟡) وما لم يُراجَع أكثر ظهوراً. rnd: دالّة ٠..١ */
-export function pickQuestion(R: Resolved, rnd: () => number = Math.random, more = 5): QuizPick | null {
+export function pickQuestion(R: Resolved, rnd: () => number = Math.random, more = 5, notes: ReviewNote[] = []): QuizPick | null {
   if (!R.scope || !R.sts.length) return null;
+  // 📒 نصف الأسئلة من مواضع أخطائها التي لم تُتقَن: تُعرض الآية السابقة لتكمل منها إلى موضع الخطأ
+  const open = notes.filter((n) => !n.ok && validNote(n));
+  if (open.length && rnd() < 0.5) {
+    const n = open[Math.floor(rnd() * open.length)];
+    const pos: Pos = { surah: n.s, ayah: Math.max(1, n.a - 1) };
+    const i = pidx(pos, R.mode);
+    const st = R.sts.find((x) => i >= x.seg.lo && i <= x.seg.hi);
+    const end = lastInScope(R.scope, n.s);
+    if (st && pos.ayah < end) return { seg: st.seg.i, pos, until: Math.min(end, Math.max(pos.ayah + more, Math.min(n.b, pos.ayah + more + 3))) };
+  }
   const w = (s: SegStatus) => (s.state === "done" ? (s.rating === "r" ? 4 : s.rating === "y" ? 2.5 : 1) : s.state === "part" ? 2 : 1.5) * (s.seg.hi - s.seg.lo + 1);
   const total = R.sts.reduce((t, s) => t + w(s), 0);
   for (let tries = 0; tries < 12; tries++) {
@@ -944,4 +976,59 @@ export function syncToday(st: ReviewState, today: string): ReviewState {
   if (f > 0) log[today] = { f, n: prev?.n ?? 0 };
   else delete log[today];
   return { ...st, log };
+}
+
+/* ================== 📒 مواضع أخطائي ================== */
+export const validNote = (n: ReviewNote | null | undefined): n is ReviewNote =>
+  !!n && typeof n.id === "string" && Number.isInteger(n.s) && n.s >= 1 && n.s <= 114 && Number.isInteger(n.a) && Number.isInteger(n.b) && n.a >= 1 && n.b >= n.a && n.b <= lastAyah(n.s);
+export const notesOf = (st: ReviewState): ReviewNote[] => (Array.isArray(st.notes) ? st.notes.filter(validNote) : []);
+/** مرتّبة بترتيب المصحف */
+export const sortNotes = (list: ReviewNote[]): ReviewNote[] => [...list].sort((x, y) => x.s - y.s || x.a - y.a || x.b - y.b);
+export function noteLabel(n: ReviewNote): string {
+  return n.a === n.b ? `${surahName(n.s)} ${ar(n.a)}` : `${surahName(n.s)} ${ar(n.a)} إلى ${ar(n.b)}`;
+}
+/** إضافة موضع. موضع مفتوح يغطّيه نفسه لا يُكرَّر (يُحدَّث نوعه وملاحظته إن جاء بهما) */
+export function addNote(st: ReviewState, n: Omit<ReviewNote, "id" | "d">, today: string): ReviewState {
+  const list = notesOf(st);
+  const b = Math.min(lastAyah(n.s), Math.max(n.a, n.b));
+  const same = list.find((x) => !x.ok && x.s === n.s && x.a <= n.a && x.b >= b);
+  if (same) {
+    if (!n.t && !n.x) return st;
+    return { ...st, u: Date.now(), notes: list.map((x) => (x === same ? { ...x, t: n.t ?? x.t, x: n.x || x.x } : x)) };
+  }
+  const id = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+  const note: ReviewNote = { id, s: n.s, a: n.a, b, d: today, ...(n.t ? { t: n.t } : {}), ...(n.x ? { x: n.x.trim().slice(0, 120) } : {}), ...(n.q ? { q: true } : {}) };
+  if (!validNote(note)) return st;
+  return { ...st, u: Date.now(), notes: [...list, note].slice(-300) };
+}
+/** أتقنتُه ↔ رجوع */
+export function toggleNote(st: ReviewState, id: string, today: string): ReviewState {
+  return { ...st, u: Date.now(), notes: notesOf(st).map((x) => (x.id === id ? (x.ok ? { ...x, ok: undefined } : { ...x, ok: today }) : x)) };
+}
+export function removeNote(st: ReviewState, id: string): ReviewState {
+  return { ...st, u: Date.now(), notes: notesOf(st).filter((x) => x.id !== id) };
+}
+/** عدد المواضع المفتوحة في كل مربع من الخريطة (بموضع بدايتها) */
+export function noteCounts(R: Resolved, notes: ReviewNote[]): number[] {
+  const out = R.segs.map(() => 0);
+  for (const n of notes) {
+    if (n.ok || !validNote(n)) continue;
+    const i = pidx({ surah: n.s, ayah: n.a }, R.mode);
+    const k = R.segs.findIndex((g) => i >= g.lo && i <= g.hi);
+    if (k >= 0) out[k]++;
+  }
+  return out;
+}
+export const NOTES_PRINT_KEY = "almaher-review-notes";
+/** سور المقرر بترتيب قراءتها */
+export function scopeSurahs(sc: ReviewScope): number[] {
+  const out: number[] = [];
+  const up = scopeMode(sc) === "asc";
+  for (let x = sc.from.surah; up ? x <= sc.to.surah : x >= sc.to.surah; x += up ? 1 : -1) out.push(x);
+  return out;
+}
+/** «اليوم» · «أمس» · «قبل ٣ أيام» */
+export function agoLabel(iso: string, today: string): string {
+  const n = daysBetween(iso, today);
+  return n <= 0 ? "اليوم" : n === 1 ? "أمس" : n === 2 ? "قبل يومين" : n <= 10 ? `قبل ${ar(n)} أيام` : `قبل ${ar(n)} يوماً`;
 }

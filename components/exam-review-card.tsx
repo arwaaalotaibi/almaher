@@ -8,6 +8,10 @@ import { SURAHS, SURAH_AYAHS } from "@/lib/surahs";
 import { rangeFaces } from "@/lib/faces";
 import {
   MAP_UNITS,
+  NOTES_PRINT_KEY,
+  NOTE_TYPES,
+  addNote,
+  agoLabel,
   SHOW_DAYS_BEFORE,
   autoScope,
   customFaces,
@@ -29,13 +33,20 @@ import {
   mushafSpan,
   partialEnd,
   nextPortion,
+  noteCounts,
+  noteLabel,
+  notesOf,
   pickQuestion,
   piecesLabel,
   planFaces,
   posAt,
   rangeLabel,
   resolve,
+  removeNote,
   reviewDates,
+  scopeSurahs,
+  sortNotes,
+  toggleNote,
   scopeFaces,
   scopeMode,
   segText,
@@ -44,10 +55,12 @@ import {
   todayFaces,
   unmark,
   validScope,
+  type NoteType,
   type PlanDayF,
   type QuizPick,
   type Rating,
   type Resolved,
+  type ReviewNote,
   type ReviewScope,
   type ReviewState,
   type SegStatus,
@@ -166,6 +179,8 @@ export function ExamReviewCard({
   const [pAct, setPAct] = useState<"full" | "part" | null>(null);
   // ✋ «وقفتُ عند آية كذا» (بديل عدد الأوجه)
   const [stopAt, setStopAt] = useState<P2 | null>(null);
+  // 📒 مواضع أخطائي — ask: فُتحت بعد تقييم متوسط/إعادة (السورة المقترحة للإضافة)
+  const [notesOpen, setNotesOpen] = useState<{ ask: number } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
@@ -326,6 +341,9 @@ export function ExamReviewCard({
   // أوجه تحتاج تقوية (🔴 و🟡)
   const weak = Math.round(R.intervals.filter((e) => e.r !== "g").reduce((t, e) => t + rangeFaces(posAt(e.lo, mode), posAt(e.hi, mode), mode), 0) * 4) / 4;
   const unitWord = R.mapUnit === "rub" ? "ربع" : R.mapUnit === "juz" ? "جزء" : "حزب";
+  const notes = notesOf(review);
+  const openNotes = notes.filter((n) => !n.ok).length;
+  const dots = noteCounts(R, notes);
 
   let hint: { text: string; tone: "ok" | "warn" | "plain" };
   if (!R.segs.length) hint = { text: "حدّدي مقرركِ من «عدّلي ترتيبي» لتبدئي", tone: "warn" };
@@ -382,6 +400,7 @@ export function ExamReviewCard({
     save(markRange(review, mode, next.lo, pHi, rating, today));
     setPAct(null);
     say(rating);
+    if (rating !== "g") setNotesOpen({ ask: next.from.surah });
   };
 
   /* --- مربع من الخريطة --- */
@@ -411,6 +430,7 @@ export function ExamReviewCard({
     save(markReviewed(review, mode, cur.seg, a, b, rating, today, count));
     setAct(null);
     say(rating);
+    if (rating !== "g") setNotesOpen({ ask: cur.seg.from.surah });
   };
 
   const cols = R.segs.length > 60 ? "grid-cols-10" : R.segs.length > 30 ? "grid-cols-8" : "grid-cols-6";
@@ -525,6 +545,13 @@ export function ExamReviewCard({
             >
               🎲 اختبري نفسكِ
             </button>
+            <button
+              type="button"
+              onClick={() => setNotesOpen({ ask: 0 })}
+              className="col-span-2 rounded-xl border border-red-200 bg-red-50 py-2.5 font-kufi text-[13px] font-bold text-red-800 transition active:scale-[0.98]"
+            >
+              📒 مواضع أخطائي{openNotes ? ` (${ar(openNotes)})` : ""}
+            </button>
           </div>
         )}
 
@@ -548,7 +575,12 @@ export function ExamReviewCard({
             </div>
             <div className={`mt-2 grid gap-1.5 ${cols}`}>
               {R.sts.map((s) => {
-                const base = "flex aspect-square items-center justify-center rounded-lg border text-xs font-bold transition active:scale-95";
+                const base = "relative flex aspect-square items-center justify-center rounded-lg border text-xs font-bold transition active:scale-95";
+                const dot = dots[s.seg.i] ? (
+                  <span className="absolute -left-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[9px] font-bold leading-none text-white">
+                    {ar(dots[s.seg.i])}
+                  </span>
+                ) : null;
                 if (s.state === "part") {
                   const p = Math.round((s.covered / s.total) * 100);
                   return (
@@ -556,11 +588,14 @@ export function ExamReviewCard({
                       key={s.seg.i}
                       type="button"
                       onClick={() => open(s.seg.i, "pick")}
-                      className={`${base} border-emerald-200 text-emerald-800`}
-                      style={{ background: `linear-gradient(to left, var(--color-emerald-200) ${p}%, var(--color-cream) ${p}%)` }}
+                      className={`${base} ${s.rating === "r" ? "border-red-200 text-red-800" : s.rating === "y" ? "border-amber-200 text-amber-800" : "border-emerald-200 text-emerald-800"}`}
+                      style={{
+                        background: `linear-gradient(to left, var(--color-${s.rating === "r" ? "red" : s.rating === "y" ? "amber" : "emerald"}-200) ${p}%, var(--color-cream) ${p}%)`,
+                      }}
                       aria-label={`مربع ${s.seg.i + 1} راجعتِ بعضه`}
                     >
                       {ar(s.seg.i + 1)}
+                      {dot}
                     </button>
                   );
                 }
@@ -573,6 +608,7 @@ export function ExamReviewCard({
                     aria-label={`مربع ${s.seg.i + 1}`}
                   >
                     {ar(s.seg.i + 1)}
+                    {dot}
                   </button>
                 );
               })}
@@ -583,7 +619,9 @@ export function ExamReviewCard({
               <span>🔴 إعادة {ar(counts.r)}</span>
               <span>⚪ باقي {ar(counts.rest)}</span>
             </p>
-            <p className="mt-1 text-center text-[11px] text-silver-600">كل مربع {unitWord} من مقرركِ. اضغطيه لتري حدوده أو تراجعيه</p>
+            <p className="mt-1 text-center text-[11px] text-silver-600">
+              كل مربع {unitWord} من مقرركِ. اضغطيه لتري حدوده أو تراجعيه{openNotes ? "، والرقم الأحمر عدد مواضع أخطائكِ فيه" : ""}
+            </p>
           </div>
         )}
 
@@ -609,6 +647,26 @@ export function ExamReviewCard({
         <HelpLink onClick={() => setHelpOpen(true)} />
       </div>
 
+      {notesOpen && R.scope && (
+        <NotesSheet
+          notes={notes}
+          scope={R.scope}
+          today={today}
+          ask={notesOpen.ask}
+          onClose={() => setNotesOpen(null)}
+          onAdd={(n) => save(addNote(review, n, today))}
+          onToggle={(id) => save(toggleNote(review, id, today))}
+          onRemove={(id) => save(removeNote(review, id))}
+          onListen={
+            onListen
+              ? (n) => {
+                  setNotesOpen(null);
+                  onListen({ surah: n.s, ayah: n.a }, { surah: n.s, ayah: n.b });
+                }
+              : undefined
+          }
+        />
+      )}
       {planOpen && <PlanSheet plan={plan} mode={mode} today={today} doneToday={doneOn(R, today)} doneFaces={doneF} onClose={() => setPlanOpen(false)} />}
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
 
@@ -773,9 +831,13 @@ export function ExamReviewCard({
         <QuizSheet
           R={R}
           onClose={() => setQuizOpen(false)}
-          onResult={(segI, res) => {
-            const seg = R.segs[segI];
-            if (seg && res !== "ok") save(downgrade(review, mode, seg, res === "no" ? "r" : "y"));
+          notes={notes}
+          onResult={(pick, res) => {
+            const seg = R.segs[pick.seg];
+            let nx = seg && res !== "ok" ? downgrade(review, mode, seg, res === "no" ? "r" : "y") : review;
+            // 📒 «لم أتذكّر»: موضع التكملة يُضاف إلى مواضع أخطائها
+            if (res === "no") nx = addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
+            if (nx !== review) save(nx);
           }}
         />
       )}
@@ -794,6 +856,210 @@ export function ExamReviewCard({
         />
       )}
     </>
+  );
+}
+
+/* ================== 📒 مواضع أخطائي ================== */
+const typeOf = (t?: NoteType) => NOTE_TYPES.find((x) => x.key === t);
+function NotesSheet({
+  notes,
+  scope,
+  today,
+  ask,
+  onClose,
+  onAdd,
+  onToggle,
+  onRemove,
+  onListen,
+}: {
+  notes: ReviewNote[];
+  scope: ReviewScope;
+  today: string;
+  /** سورة مقترحة للإضافة (>٠ = فُتحت بعد تقييم متوسط/إعادة) */
+  ask: number;
+  onClose: () => void;
+  onAdd: (n: { s: number; a: number; b: number; t?: NoteType; x?: string }) => void;
+  onToggle: (id: string) => void;
+  onRemove: (id: string) => void;
+  onListen?: (n: ReviewNote) => void;
+}) {
+  const surahs = useMemo(() => scopeSurahs(scope), [scope]);
+  const [adding, setAdding] = useState(ask > 0 || notes.length === 0);
+  const [su, setSu] = useState(surahs.includes(ask) ? ask : (surahs[0] ?? 1));
+  const [a, setA] = useState(1);
+  const [b, setB] = useState(1);
+  const [t, setT] = useState<NoteType | undefined>(undefined);
+  const [x, setX] = useState("");
+  const [showDone, setShowDone] = useState(false);
+  const count = SURAH_AYAHS[su - 1] ?? 1;
+  const open = sortNotes(notes.filter((n) => !n.ok));
+  const done = sortNotes(notes.filter((n) => n.ok));
+  const ayahs = (from: number) => Array.from({ length: Math.max(1, count - from + 1) }, (_, i) => from + i);
+
+  const add = () => {
+    onAdd({ s: su, a, b: Math.max(a, b), t, x: x.trim() || undefined });
+    setX("");
+    setT(undefined);
+    // الموضع التالي غالباً بعده
+    const nx = Math.min(count, Math.max(a, b) + 1);
+    setA(nx);
+    setB(nx);
+  };
+  const print = () => {
+    try {
+      window.sessionStorage.setItem(
+        NOTES_PRINT_KEY,
+        JSON.stringify({
+          scope: rangeLabel(scope.from, scope.to),
+          rows: open.map((n) => ({ where: noteLabel(n), type: typeOf(n.t)?.label ?? "", text: n.x ?? "" })),
+        })
+      );
+    } catch {
+      /* التخزين غير متاح — الصفحة تعرض رسالة */
+    }
+    window.location.assign("/review-notes");
+  };
+
+  const row = (n: ReviewNote) => {
+    const ty = typeOf(n.t);
+    return (
+      <div key={n.id} className={`rounded-xl px-3 py-2 ${n.ok ? "bg-cream opacity-70" : "border border-red-200 bg-red-50"}`}>
+        <div className="flex items-start justify-between gap-2">
+          <span className="min-w-0">
+            <span className={`block font-kufi text-sm font-bold ${n.ok ? "text-silver-600 line-through" : "text-red-900"}`}>{noteLabel(n)}</span>
+            <span className="mt-0.5 block text-[11px] text-plum-700">
+              {ty ? `${ty.icon} ${ty.label} · ` : ""}
+              {agoLabel(n.d, today)}
+              {n.q ? " · من «اختبري نفسكِ»" : ""}
+            </span>
+            {n.x && <span className="mt-0.5 block text-xs leading-relaxed text-plum-800">{n.x}</span>}
+          </span>
+          <button type="button" onClick={() => onRemove(n.id)} aria-label="حذف" className="shrink-0 px-1 text-sm text-silver-500">
+            ✕
+          </button>
+        </div>
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onClick={() => onToggle(n.id)}
+            className={`flex-1 rounded-lg py-1.5 font-kufi text-xs font-bold ${n.ok ? "bg-white text-plum-700" : "bg-emerald-600 text-white"}`}
+          >
+            {n.ok ? "↩️ لم أتقنه بعد" : "✓ أتقنتُه"}
+          </button>
+          {onListen && !n.ok && (
+            <button type="button" onClick={() => onListen(n)} className="flex-1 rounded-lg bg-white py-1.5 font-kufi text-xs font-bold text-plum-700">
+              🎧 في مسمّعي
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Sheet open onClose={onClose} title={ask > 0 ? "أين تعثّرتِ؟" : "📒 مواضع أخطائي"}>
+      <p className="text-xs leading-relaxed text-silver-600">
+        {ask > 0
+          ? "اكتبي الآيات التي تعثّرتِ فيها لتجديها في جدول واحد وتقوّيها. وإن لم تريدي فأغلقي."
+          : "الآيات التي تحتاج مراجعة أو أخطأتِ فيها. هي لكِ وحدكِ."}
+      </p>
+
+      {adding ? (
+        <div className="mt-3 rounded-2xl border border-cream-dark p-3">
+          <p className="font-kufi text-sm font-bold text-plum-800">➕ موضع يحتاج مراجعة</p>
+          <select
+            className={`mt-2 ${inputCls}`}
+            value={su}
+            onChange={(e) => {
+              setSu(Number(e.target.value));
+              setA(1);
+              setB(1);
+            }}
+          >
+            {surahs.map((n) => (
+              <option key={n} value={n}>
+                {SURAHS[n - 1]}
+              </option>
+            ))}
+          </select>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select
+              className={inputCls}
+              value={a}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setA(v);
+                if (b < v) setB(v);
+              }}
+            >
+              {ayahs(1).map((n) => (
+                <option key={n} value={n}>
+                  من آية {ar(n)}
+                </option>
+              ))}
+            </select>
+            <select className={inputCls} value={Math.max(a, b)} onChange={(e) => setB(Number(e.target.value))}>
+              {ayahs(a).map((n) => (
+                <option key={n} value={n}>
+                  إلى آية {ar(n)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="mt-3 text-xs font-bold text-plum-700">نوع الخطأ (اختياري)</p>
+          <div className="mt-1 grid grid-cols-4 gap-1.5">
+            {NOTE_TYPES.map((y) => (
+              <button
+                key={y.key}
+                type="button"
+                onClick={() => setT(t === y.key ? undefined : y.key)}
+                className={`rounded-xl border px-1 py-2 font-kufi text-xs font-bold transition ${t === y.key ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
+              >
+                <span className="block text-base">{y.icon}</span>
+                {y.label}
+              </button>
+            ))}
+          </div>
+          <input
+            className={`mt-2 ${inputCls}`}
+            value={x}
+            maxLength={120}
+            onChange={(e) => setX(e.target.value)}
+            placeholder="ملاحظة قصيرة (اختياري)"
+          />
+          <PrimaryBtn className="mt-3" onClick={add}>
+            أضيفي الموضع
+          </PrimaryBtn>
+        </div>
+      ) : (
+        <PrimaryBtn className="mt-3" onClick={() => setAdding(true)}>
+          ➕ موضع يحتاج مراجعة
+        </PrimaryBtn>
+      )}
+
+      {open.length > 0 ? (
+        <>
+          <p className="mt-4 font-kufi text-sm font-bold text-plum-800">تحتاج مراجعة ({ar(open.length)})</p>
+          <div className="mt-2 grid gap-2">{open.map(row)}</div>
+          <button type="button" onClick={print} className="mt-3 w-full rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700">
+            🖨️ ورقة مواضع أخطائي
+          </button>
+        </>
+      ) : (
+        <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-3 text-center text-sm font-bold text-emerald-800">
+          {done.length ? "🌟 أتقنتِ كل مواضعكِ" : "لا مواضع بعد. أضيفي ما يتعثّر فيه لسانكِ."}
+        </p>
+      )}
+
+      {done.length > 0 && (
+        <>
+          <button type="button" onClick={() => setShowDone((v) => !v)} className="mt-4 w-full py-1 text-center font-kufi text-xs font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
+            {showDone ? "أخفي ما أتقنتُه" : `ما أتقنتُه (${ar(done.length)})`}
+          </button>
+          {showDone && <div className="mt-2 grid gap-2">{done.map(row)}</div>}
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -873,7 +1139,8 @@ const HELP: { i: string; t: string; d: string }[] = [
   { i: "٣", t: "قيّمي حفظكِ", d: "🟢 متقن · 🟡 متوسط · 🔴 يحتاج إعادة. والأضعف يعود لكِ أولاً لتقوّيه." },
   { i: "٤", t: "راجعتِ شيئاً آخر؟", d: "اضغطي «راجعتُ موضعاً آخر» وحدّديه، أو اضغطي مربعه في الخريطة." },
   { i: "٥", t: "اختبري نفسكِ", d: "تظهر لكِ آية من مقرركِ، فأكمليها من حفظكِ ثم اكشفي التكملة." },
-  { i: "٦", t: "أخطأتِ في الضغط؟", d: "اضغطي المربع في الخريطة ثم «لم أراجعه، أرجعيه»." },
+  { i: "٦", t: "مواضع أخطائي", d: "اكتبي الآيات التي تتعثّرين فيها لتجديها في جدول واحد، واضغطي «أتقنتُه» حين تثبت." },
+  { i: "٧", t: "أخطأتِ في الضغط؟", d: "اضغطي المربع في الخريطة ثم «لم أراجعه، أرجعيه»." },
 ];
 function HelpSheet({ onClose }: { onClose: () => void }) {
   return (
@@ -899,12 +1166,14 @@ function HelpSheet({ onClose }: { onClose: () => void }) {
 /* ================== 🎲 اختبري نفسكِ ================== */
 function QuizSheet({
   R,
+  notes,
   onClose,
   onResult,
 }: {
   R: Resolved;
+  notes: ReviewNote[];
   onClose: () => void;
-  onResult: (seg: number, res: "ok" | "mid" | "no") => void;
+  onResult: (pick: QuizPick, res: "ok" | "mid" | "no") => void;
 }) {
   const [q, setQ] = useState<{ pick: QuizPick; ayahs: WardAyah[] } | null>(null);
   const [err, setErr] = useState(false);
@@ -914,7 +1183,7 @@ function QuizSheet({
   const turn = useRef(0);
 
   const load = () => {
-    const pick = pickQuestion(R);
+    const pick = pickQuestion(R, Math.random, 5, notes);
     const mine = ++turn.current;
     setShown(false);
     setErr(false);
@@ -945,7 +1214,7 @@ function QuizSheet({
   const answer = (res: "ok" | "mid" | "no") => {
     if (!q) return;
     setTally((t) => ({ ok: t.ok + (res === "ok" ? 1 : 0), total: t.total + 1 }));
-    onResult(q.pick.seg, res);
+    onResult(q.pick, res);
     load();
   };
 
@@ -1007,7 +1276,7 @@ function QuizSheet({
                 </button>
               </div>
               <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
-                إن تعثّرتِ أو لم تتذكّري، يعود موضعها لكِ في مراجعتكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
+                إن لم تتذكّري، يُضاف الموضع إلى «مواضع أخطائي» ويعود لكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
               </p>
             </>
           )}
