@@ -59,6 +59,7 @@ import { computeProgress, murajaVerdict, partVerdict, sessionVerdict, withActual
 import { amountLabel, PLAN_UNITS, unitOf } from "@/lib/units";
 import { facesLabel } from "@/lib/arabic";
 import { TermPlanCard } from "./term-plan-card";
+import { ExamReviewCard } from "./exam-review-card";
 
 /** شاشة الطالبة: تدخل برمزها فتُعرض أهدافها مباشرة (قراءة فقط) */
 // تبويبات صفحة الطالبة
@@ -521,6 +522,8 @@ export function StudentHome() {
           {/* 📅 خطتي (أولاً): الترحيب ثم مطلوب اللقاء القادم ثم سجلّ التسميع، وبعدها خطة الفصل أدناه */}
           {quranSec === "plan" && (
             <>
+          {/* 🧭 مراجعة الاختبار — تظهر قبيل الاختبار وتختفي بعده */}
+          <ExamReviewCard studentId={me.id} halaqa={halaqa} prog={prog} />
           {/* ترحيب بالفصل الجديد — يظهر حتى أول تسجيل تسميع فيه */}
           {(() => {
             const wasArchived = terms.some((t) =>

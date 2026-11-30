@@ -2812,6 +2812,37 @@ export async function saveAnnotations(
   });
 }
 
+/* 🧭 بيانات خاصّة بالطالبة (غير الكتابات): تُخزَّن في جدول الكتابات نفسه بمفتاح مستقلّ —
+   تقرؤها وتكتبها الطالبة نفسها فقط (والإدارة)، فلا جدول جديد */
+export async function loadStudentBlob<T>(studentId: string, key: string): Promise<T | null> {
+  try {
+    const { data, error } = await supabase
+      .from("almaher_annotations")
+      .select("data")
+      .eq("id", `${studentId}:${key}`)
+      .maybeSingle();
+    if (error || !data) return null;
+    return (data.data ?? null) as T | null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveStudentBlob(studentId: string, key: string, value: unknown): Promise<boolean> {
+  try {
+    const { error } = await supabase.from("almaher_annotations").upsert({
+      id: `${studentId}:${key}`,
+      student_id: studentId,
+      book_id: key,
+      data: value,
+      updated_at: new Date().toISOString(),
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export function arabicCount(n: number, single: string, dual: string, plural: string): string {
   if (n === 0) return `لا ${plural}`;
   if (n === 1) return single;
