@@ -39,6 +39,7 @@ import {
   segStatus,
   segText,
   streak,
+  unmark,
   validScope,
   weekdayOf,
   type QuizPick,
@@ -156,6 +157,8 @@ export function ExamReviewCard({
   const [today, setToday] = useState("");
   const [review, setReview] = useState<ReviewState | null>(null);
   const [quizOpen, setQuizOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [act, setAct] = useState<{ i: number; kind: "pick" | "full" | "part" } | null>(null);
   const [partK, setPartK] = useState(1);
@@ -204,6 +207,16 @@ export function ExamReviewCard({
   );
   const R = useMemo(() => (review && today ? resolve(review, auto, today) : null), [review, auto, today]);
 
+  // 🌟 أول مرة يكتمل فيها المقرر: احتفال (ويُسجَّل كي لا يتكرر)
+  const allDone = !!R?.firstPassDone && !!review?.started;
+  useEffect(() => {
+    if (allDone && review && !review.cel) {
+      setCelebrate(true);
+      save({ ...review, cel: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDone]);
+
   if (!exam || !today || !review || !R) return null;
   const left = daysBetween(today, exam);
   if (left < 0 || left > SHOW_DAYS_BEFORE) return null;
@@ -236,13 +249,37 @@ export function ExamReviewCard({
               مقرركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
             </p>
           )}
-          <PrimaryBtn className="mt-3" onClick={() => setSetupOpen(true)}>
-            رتّبي مراجعتكِ
-          </PrimaryBtn>
+          {R.scope ? (
+            <>
+              <PrimaryBtn
+                className="mt-3"
+                onClick={() =>
+                  // المقترح يُثبَّت بتواريخه (ليعرف التذكير اليومي هدف كل يوم)
+                  save({ ...review, started: true, dates: Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, R.goalOf(iso)])) })
+                }
+              >
+                ابدئي بالمقترح
+              </PrimaryBtn>
+              <button
+                type="button"
+                onClick={() => setSetupOpen(true)}
+                className="mt-2 w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
+              >
+                أرتّبها بنفسي
+              </button>
+              <p className="mt-2 text-center text-[11px] text-silver-600">تستطيعين تعديل كل شيء لاحقاً من «عدّلي ترتيبي»</p>
+            </>
+          ) : (
+            <PrimaryBtn className="mt-3" onClick={() => setSetupOpen(true)}>
+              رتّبي مراجعتكِ
+            </PrimaryBtn>
+          )}
+          <HelpLink onClick={() => setHelpOpen(true)} />
         </div>
         {setupOpen && (
           <SetupSheet review={review} auto={auto} today={today} exam={exam} onClose={() => setSetupOpen(false)} onSave={save} />
         )}
+        {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
       </>
     );
   }
@@ -268,7 +305,7 @@ export function ExamReviewCard({
   if (!R.segs.length) hint = { text: "حدّدي مقرركِ من «عدّلي ترتيبي» لتبدئي", tone: "warn" };
   else if (R.firstPassDone)
     hint = weak
-      ? { text: `🌟 أتممتِ مقرركِ كاملاً! الآن المراجعة الثانية: ${segText(weak)} تحتاج تقوية`, tone: "ok" }
+      ? { text: `🌟 أتممتِ مقرركِ كاملاً! الآن المراجعة الثانية: ${segText(weak)} للتقوية`, tone: "ok" }
       : { text: "🌟 أتممتِ مقرركِ كاملاً وكله متقن، ما شاء الله! مرّي عليه مرة أخرى قبل الاختبار", tone: "ok" };
   else if (fc.finish)
     hint =
@@ -474,7 +511,25 @@ export function ExamReviewCard({
         >
           ⚙️ عدّلي ترتيبي
         </button>
+        <HelpLink onClick={() => setHelpOpen(true)} />
       </div>
+      {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
+      <Sheet open={celebrate} onClose={() => setCelebrate(false)}>
+        <div className="pb-2 text-center">
+          <p className="text-6xl">🌟</p>
+          <p className="mt-3 font-kufi text-2xl font-bold text-plum-800">أتممتِ مقرركِ كاملاً!</p>
+          <p className="mt-2 text-sm leading-relaxed text-plum-700">
+            ما شاء الله تبارك الله. راجعتِ {facesOf(Math.round(R.totalFaces * 4) / 4)} في {segText(R.segs.length)}.
+          </p>
+          <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold leading-relaxed text-emerald-800">
+            {weak ? `بقي ${segText(weak)} للتقوية قبل الاختبار، وهو أول ما يظهر لكِ` : "وكله متقن! مرّي عليه مرة أخرى قبل الاختبار ليثبت"}
+          </p>
+          <p className="mt-3 text-sm text-plum-700">ثبّت الله القرآن في صدركِ 🤍</p>
+          <PrimaryBtn className="mt-4" onClick={() => setCelebrate(false)}>
+            الحمد لله
+          </PrimaryBtn>
+        </div>
+      </Sheet>
 
       {/* مقطع من الخريطة / التقييم */}
       <Sheet open={!!cur} onClose={() => setAct(null)} title={cur ? `المقطع ${ar(cur.seg.i + 1)}` : ""}>
@@ -500,6 +555,18 @@ export function ExamReviewCard({
                     className="w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700"
                   >
                     وقفتُ قبل نهايته
+                  </button>
+                )}
+                {cur.state !== "new" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      save(unmark(review, mode, cur.seg, today));
+                      setAct(null);
+                    }}
+                    className="w-full rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-silver-600"
+                  >
+                    ↩️ لم أراجعه، أرجعيه
                   </button>
                 )}
                 {onListen && (
@@ -582,6 +649,43 @@ export function ExamReviewCard({
         />
       )}
     </>
+  );
+}
+
+/* ================== ❓ كيف أستعملها؟ ================== */
+function HelpLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="mt-2 w-full py-1.5 text-center font-kufi text-xs font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
+      ❓ كيف أستعملها؟
+    </button>
+  );
+}
+const HELP: { i: string; t: string; d: string }[] = [
+  { i: "١", t: "ابدئي", d: "اضغطي «ابدئي بالمقترح»، أو «أرتّبها بنفسي» لتحدّدي مقرركِ وحجم المقطع ومقدار كل يوم." },
+  { i: "٢", t: "راجعي المقطع الذي يظهر لكِ", d: "ثم اضغطي «راجعتُه كاملاً». وإن لم تكمليه فاضغطي «وقفتُ قبل نهايته»." },
+  { i: "٣", t: "قيّمي حفظكِ", d: "🟢 متقن · 🟡 متوسط · 🔴 يحتاج إعادة. والأضعف يعود لكِ أولاً لتقوّيه." },
+  { i: "٤", t: "راجعتِ شيئاً آخر؟", d: "اضغطي «راجعتُ مقطعاً من اختياري» وحدّديه، أو اضغطي مربعه في الخريطة." },
+  { i: "٥", t: "اختبري نفسكِ", d: "تظهر لكِ آية من مقرركِ، فأكمليها من حفظكِ ثم اكشفي التكملة." },
+  { i: "٦", t: "أخطأتِ في الضغط؟", d: "اضغطي مربع المقطع في الخريطة ثم «لم أراجعه، أرجعيه»." },
+];
+function HelpSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet open onClose={onClose} title="كيف أستعمل مراجعتي؟">
+      <div className="grid gap-2">
+        {HELP.map((h) => (
+          <div key={h.i} className="flex gap-3 rounded-2xl bg-cream px-3 py-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-plum-600 font-kufi text-sm font-bold text-white">{h.i}</span>
+            <span>
+              <span className="block font-kufi text-sm font-bold text-plum-800">{h.t}</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-plum-700">{h.d}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-bold leading-relaxed text-emerald-800">
+        مراجعتكِ لكِ وحدكِ، ولا تؤثّر في درجاتكِ ولا نقاطكِ ولا سجلّ تسميعكِ.
+      </p>
+    </Sheet>
   );
 }
 

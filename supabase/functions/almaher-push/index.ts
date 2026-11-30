@@ -9,6 +9,8 @@
 //                             بعد اعتماد سجلّ اللقاء: تشجيع للحاضرة بما سمّعته، ورسالة متدرّجة للغائبة
 //   { kind: "reminders" }     تذكير «لقاؤكِ غداً» لطالبات حلقات الغد — يُستدعى من
 //                             المجدول (pg_cron) مع الترويسة x-cron-secret
+//   { kind: "review_reminders" }  🏁 مراجعة الاختبار — ٧ م يومياً من المجدول: لمن لم تُتمّ هدف
+//                             يومها في «مراجعتي» (أو لم تبدأ بعد)، من قبل الاختبار بـ٤٥ يوماً
 //   ——— المعلّمات (v16: almaher_push_subs.teacher_id) ———
 //   { kind: "teacher_test" }  إشعار تجريبي لأجهزة المعلّمة صاحبة الجلسة
 //   { kind: "teacher_direct", teacher_id, body, title? }  رسالة من الإدارة لمعلّمة (جلسة إدارة)
@@ -144,6 +146,15 @@ function sessionDates(h: { day: string; term_start: string | null; term_sessions
   );
 }
 
+/** اليوم بتوقيت الكويت (UTC+3) */
+function todayKuwait(): string {
+  return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+const segText = (n: number): string =>
+  n === 1 ? "مقطع واحد" : n === 2 ? "مقطعان" : n >= 3 && n <= 10 ? `${ar(n)} مقاطع` : `${ar(n)} مقطعاً`;
+const dayText = (n: number): string =>
+  n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n >= 3 && n <= 10 ? `${ar(n)} أيام` : `${ar(n)} يوماً`;
+
 /** يوم الغد بتوقيت الكويت (UTC+3) */
 function tomorrowKuwait(): { iso: string; weekday: number } {
   const now = new Date(Date.now() + 3 * 60 * 60 * 1000);
@@ -254,6 +265,78 @@ Deno.serve(async (req) => {
     return json({ ok: true, day: iso, halaqas: ids.length, sent, removed });
   }
 
+
+  // ---------- 🏁 تذكير مراجعة الاختبار (من المجدول، ٧ م) ----------
+  // يقرأ ما حفظته الطالبة في «مراجعتي» (almaher_annotations · book_id = exam-review):
+  // dates[اليوم] = هدفها بالمقاطع، log[اليوم].n = ما أتمّته. من أتمّت هدفها أو يومها راحة لا تُذكَّر.
+  if (body.kind === "review_reminders") {
+    if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
+      return json({ error: "forbidden" }, 403);
+    }
+    const iso = todayKuwait();
+    const { data: last } = await admin.from("almaher_settings").select("value").eq("key", "push_review_last").maybeSingle();
+    if (last?.value?.day === iso) return json({ ok: true, skipped: "already sent", day: iso });
+
+    const { data: halaqas } = await admin.from("almaher_halaqas").select("id, exam_date");
+    const leftOf = new Map<string, { exam: string; left: number }>();
+    for (const h of halaqas ?? []) {
+      if (!h.exam_date) continue;
+      const left = Math.round((new Date(h.exam_date + "T00:00:00Z").getTime() - new Date(iso + "T00:00:00Z").getTime()) / 86400000);
+      if (left >= 1 && left <= 45) leftOf.set(h.id, { exam: h.exam_date, left });
+    }
+    const ids = [...leftOf.keys()];
+    if (ids.length === 0) return json({ ok: true, halaqas: 0, day: iso });
+
+    const [{ data: subs }, { data: students }, blobs] = await Promise.all([
+      admin.from("almaher_push_subs").select("endpoint,p256dh,auth,student_id,halaqa_id").in("halaqa_id", ids).neq("student_id", ""),
+      admin.from("almaher_students").select("id, halaqa_id, plan").in("halaqa_id", ids),
+      fetchAllRows<{ student_id: string; data: Record<string, unknown> | null }>((f, t) =>
+        admin.from("almaher_annotations").select("student_id, data").eq("book_id", "exam-review").order("id").range(f, t)
+      ),
+    ]);
+    const stOf = new Map((students ?? []).map((s) => [s.id, s]));
+    const blobOf = new Map(blobs.map((b) => [b.student_id, b.data ?? {}]));
+    let sent = 0;
+    let removed = 0;
+    let skipped = 0;
+    for (const s of subs ?? []) {
+      const st = stOf.get(s.student_id);
+      const info = st ? leftOf.get(st.halaqa_id) : undefined;
+      if (!st || !info || (st.plan as { withdrawnAt?: string } | null)?.withdrawnAt) continue;
+      const b = blobOf.get(s.student_id) as
+        | { exam?: string; started?: boolean; dates?: Record<string, number>; log?: Record<string, { n?: number }> }
+        | undefined;
+      const mine = b && b.exam === info.exam && b.started ? b : null;
+      let text = "";
+      if (!mine) {
+        // لم تبدأ: تذكير كل ثلاثة أيام، ثم يومياً في آخر ثلاثة
+        if (info.left > 3 && info.left % 3 !== 0) {
+          skipped++;
+          continue;
+        }
+        text = "افتحي «مراجعتي» ورتّبي مراجعتكِ للاختبار بضغطة واحدة";
+      } else {
+        const goal = Number(mine.dates?.[iso]);
+        const doneN = Math.floor((Number(mine.log?.[iso]?.n) || 0) + 1e-6);
+        // بلا هدف محدَّد لهذا اليوم، أو يوم راحة، أو أتمّت هدفها: لا تذكير
+        if (!Number.isFinite(goal) || goal <= 0 || doneN >= goal) {
+          skipped++;
+          continue;
+        }
+        text = doneN > 0 ? `هدف اليوم ${segText(goal)} وأتممتِ ${ar(doneN)}، أكملي ما بقي 💪` : `هدف اليوم ${segText(goal)}، ابدئي ولو بمقطع واحد 💪`;
+      }
+      const r = await sendTo([s], {
+        title: info.left === 1 ? "🏁 اختباركِ غداً" : `🏁 باقي ${dayText(info.left)} على الاختبار`,
+        body: text,
+        url: "/",
+        tag: `review-${iso}`,
+      });
+      sent += r.sent;
+      removed += r.removed;
+    }
+    await admin.from("almaher_settings").upsert({ key: "push_review_last", value: { day: iso, sent, skipped }, updated_at: new Date().toISOString() });
+    return json({ ok: true, day: iso, halaqas: ids.length, sent, skipped, removed });
+  }
 
   // ---------- 🔔 تذكير المعلّمات (من المجدول، ٩ م) ----------
   if (body.kind === "teacher_reminders") {

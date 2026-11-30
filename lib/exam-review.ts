@@ -48,6 +48,7 @@ export interface ReviewState {
   m?: RMode; // اتجاه المسار الذي خُزّنت به الفترات
   done: Interval[];
   log: Record<string, { f: number; n: number }>; // ما رُوجع في كل يوم: أوجه ومقاطع
+  cel?: boolean; // 🌟 احتُفل بإتمام المقرر (فلا يتكرر)
 }
 
 export const emptyReview = (exam: string): ReviewState => ({ v: 1, exam, u: 0, done: [], log: {} });
@@ -556,4 +557,36 @@ export function downgrade(st: ReviewState, mode: RMode, seg: Segment, to: "r" | 
     return { ...e, r: to };
   });
   return changed ? { ...st, u: Date.now(), done } : st;
+}
+
+/* ===== ↩️ التراجع ===== */
+/** يُرجع المقطع «لم يُراجَع»: يحذف ما رُوجع منه، ويخصم من سجلّ اليوم ما سُجّل اليوم */
+export function unmark(st: ReviewState, mode: RMode, seg: Segment, today: string): ReviewState {
+  if (st.m && st.m !== mode) return st;
+  const out: Interval[] = [];
+  let faces = 0;
+  let share = 0;
+  let changed = false;
+  for (const e of st.done) {
+    if (!okPos(e.a) || !okPos(e.b)) continue;
+    const a = pidx(e.a, mode);
+    const b = pidx(e.b, mode);
+    if (b < seg.lo || a > seg.hi) {
+      out.push(e);
+      continue;
+    }
+    changed = true;
+    const lo = Math.max(a, seg.lo);
+    const hi = Math.min(b, seg.hi);
+    if (e.d === today) {
+      faces += rangeFaces(posAt(lo, mode), posAt(hi, mode), mode);
+      share += (hi - lo + 1) / Math.max(1, seg.hi - seg.lo + 1);
+    }
+    if (a < seg.lo) out.push({ ...e, b: posAt(seg.lo - 1, mode) });
+    if (b > seg.hi) out.push({ ...e, a: posAt(seg.hi + 1, mode) });
+  }
+  if (!changed) return st;
+  const prev = st.log[today];
+  const log = prev ? { ...st.log, [today]: { f: Math.max(0, prev.f - faces), n: Math.max(0, prev.n - share) } } : st.log;
+  return { ...st, u: Date.now(), done: out, log, cel: false };
 }
