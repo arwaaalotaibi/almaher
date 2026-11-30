@@ -585,7 +585,7 @@ export function ExamReviewCard({
         )}
 
         {st7 >= 2 && (
-          <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">🔥 راجعتِ {dayText(st7)} متتالية</p>
+          <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">🔥 {st7 === 2 ? "راجعتِ يومين متتاليين" : st7 <= 10 ? `راجعتِ ${ar(st7)} أيام متتالية` : `راجعتِ ${ar(st7)} يوماً متتالياً`}</p>
         )}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button

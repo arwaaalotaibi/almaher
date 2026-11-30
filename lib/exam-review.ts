@@ -381,13 +381,11 @@ export interface Resolved {
   firstPassDone: boolean;
 }
 
-/** النسبة بالآيات المراجَعة: دقيقة لا يطالها تقريب أرباع الأوجه، و١٠٠ فقط عند الإتمام */
-function pctOf(sts: SegStatus[], gapCount: number): number {
-  const total = sts.reduce((t, s) => t + s.total, 0);
-  if (total <= 0) return 0;
+/** النسبة بالأوجه (كما تُعرض الأرقام بجانبها)، و١٠٠ فقط عند إتمام المقرر */
+function pctOf(totalFaces: number, leftFaces: number, gapCount: number): number {
+  if (totalFaces <= 0) return 0;
   if (gapCount === 0) return 100;
-  const cov = sts.reduce((t, s) => t + s.covered, 0);
-  return Math.min(99, Math.round((cov / total) * 100));
+  return Math.max(0, Math.min(99, Math.round(((totalFaces - leftFaces) / totalFaces) * 100)));
 }
 
 export function resolve(st: ReviewState, auto: ReviewScope | null, today: string): Resolved {
@@ -449,7 +447,7 @@ export function resolve(st: ReviewState, auto: ReviewScope | null, today: string
     rev: st.rev === true,
     totalFaces,
     doneFaces,
-    pct: pctOf(sts, gaps.length),
+    pct: pctOf(totalFaces, leftFaces, gaps.length),
     remaining,
     firstPassDone: segs.length > 0 && remaining === 0,
   };
