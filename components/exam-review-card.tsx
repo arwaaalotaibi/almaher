@@ -844,9 +844,9 @@ export function ExamReviewCard({
           onResult={(pick, res) => {
             const seg = R.segs[pick.seg];
             let nx = seg && res !== "ok" ? downgrade(review, mode, seg, res === "no" ? "r" : "y") : review;
-            // 📒 «لم أتذكّر»: موضع التكملة يُضاف إلى مواضع أخطائها
+            // 📒 «لم أتذكّر» و«تعثّرتُ»: موضع التكملة يُضاف إلى مواضع أخطائها
             // وفي سؤال الربط: أول آية من الوجه أو السورة التالية، ونوعه «ربط»
-            if (res === "no")
+            if (res !== "ok")
               nx = pick.rev
                 ? addNote(nx, { s: pick.rev.surah, a: pick.rev.ayah, b: pick.rev.ayah, t: "link", q: true }, today)
                 : addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
@@ -1513,7 +1513,7 @@ function QuizSheet({
                   </li>
                 ))}
               </ul>
-              {no.length > 0 && <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">ما لم تتذكّريه أُضيف إلى «📒 مواضع أخطائي».</p>}
+              <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">أُضيفت هذه المواضع إلى «📒 مواضع أخطائي».</p>
             </>
           )}
           <PrimaryBtn className="mt-4" onClick={share}>
@@ -1627,7 +1627,7 @@ function QuizSheet({
                 </button>
               </div>
               <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
-                إن لم تتذكّري، يُضاف الموضع إلى «مواضع أخطائي» ويعود لكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
+                إن تعثّرتِ أو لم تتذكّري، يُضاف الموضع إلى «مواضع أخطائي» ويعود لكِ لتقوّيه. ولا يؤثّر ذلك في درجاتكِ ولا نقاطكِ.
               </p>
             </>
           )}
