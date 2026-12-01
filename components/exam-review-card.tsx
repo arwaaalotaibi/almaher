@@ -837,6 +837,8 @@ export function ExamReviewCard({
       {quizOpen && (
         <QuizSheet
           R={R}
+          studentId={studentId}
+          today={today}
           onClose={() => setQuizOpen(false)}
           notes={notes}
           onResult={(pick, res) => {
@@ -1175,13 +1177,43 @@ function HelpSheet({ onClose }: { onClose: () => void }) {
 }
 
 /* ================== 🎲 اختبري نفسكِ ================== */
+/* 🧠 ذاكرة اليوم: ما سُئل في كل نوع يبقى على جهازها إلى آخر اليوم، فلا يُعاد سؤال ولو أغلقت الاختبار وعادت */
+type QuizSeen = { idx: number[]; notes: string[] };
+type QuizMem = { d: string; m: string } & Record<QuizType, QuizSeen>;
+const quizMemKey = (id: string) => `almaher-quiz-seen-${id}`;
+const okSeen = (x: unknown): x is QuizSeen => !!x && Array.isArray((x as QuizSeen).idx) && Array.isArray((x as QuizSeen).notes);
+function loadQuizMem(id: string, today: string, mode: string): QuizMem {
+  try {
+    const v = JSON.parse(localStorage.getItem(quizMemKey(id)) || "null") as QuizMem | null;
+    if (v && v.d === today && v.m === mode && okSeen(v.mix) && okSeen(v.face) && okSeen(v.surah)) return v;
+  } catch {}
+  return { d: today, m: mode, mix: { idx: [], notes: [] }, face: { idx: [], notes: [] }, surah: { idx: [], notes: [] } };
+}
+function saveQuizMem(id: string, v: QuizMem) {
+  try {
+    localStorage.setItem(quizMemKey(id), JSON.stringify(v));
+  } catch {}
+}
+const QUIZ_COUNTS = [5, 10, 20, 0];
+type QuizRes = "ok" | "mid" | "no";
+/** موضع السؤال كما يُكتب في النتيجة */
+function quizSpot(p: QuizPick): string {
+  if (p.link === "face" && p.rev) return `أول الوجه ${ar((p.page ?? 0) + 1)} · ${surahName(p.rev.surah)} ${ar(p.rev.ayah)}`;
+  if (p.link === "surah" && p.rev) return `أول سورة ${surahName(p.rev.surah)} بعد ${surahName(p.pos.surah)}`;
+  return `${surahName(p.pos.surah)} ${ar(p.pos.ayah + 1)}`;
+}
+
 function QuizSheet({
   R,
+  studentId,
+  today,
   notes,
   onClose,
   onResult,
 }: {
   R: Resolved;
+  studentId: string;
+  today: string;
   notes: ReviewNote[];
   onClose: () => void;
   onResult: (pick: QuizPick, res: "ok" | "mid" | "no") => void;
@@ -1190,13 +1222,20 @@ function QuizSheet({
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(true);
   const [shown, setShown] = useState(false);
-  const [tally, setTally] = useState({ ok: 0, total: 0 });
+  // إجابات هذا الاختبار بترتيبها (منها النتيجة وقائمة الأخطاء)
+  const [log, setLog] = useState<{ pick: QuizPick; res: QuizRes }[]>([]);
+  const tally = { ok: log.filter((x) => x.res === "ok").length, total: log.length };
   const turn = useRef(0);
-  // ما سُئل في هذه الجلسة (فلا يتكرر السؤال)
-  const seen = useRef<{ idx: number[]; notes: string[] }>({ idx: [], notes: [] });
+  // ما سُئل اليوم (فلا يتكرر السؤال ولو أغلقت الاختبار وعادت)
+  const mem = useRef<QuizMem | null>(null);
   const [again, setAgain] = useState(false);
+  // كم سؤالاً تريد (٠ = مفتوح)، وهل انتهى الاختبار لنفاد أسئلة اختيارها
+  const [count, setCount] = useState(10);
+  const [spent, setSpent] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
   // 🎯 من أين تختبر نفسها: كل مقررها · جزء · سورة · أوجه
-  const [stage, setStage] = useState<"pick" | "run">("pick");
+  const [stage, setStage] = useState<"pick" | "run" | "done">("pick");
   const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages">("all");
   // 🔗 نوع الأسئلة: منوّع · ربط الأوجه · ربط السور
   const [qtype, setQtype] = useState<QuizType>("mix");
@@ -1221,13 +1260,25 @@ function QuizSheet({
           : null;
   const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : "كل مقرركِ";
 
-  const load = () => {
-    const pick = qtype === "mix" ? pickQuestion(R, Math.random, 5, notes, only, seen.current) : pickLink(R, qtype, Math.random, 3, only, seen.current);
+  /** answered: كم أجابت في هذا الاختبار حتى الآن */
+  const load = (answered: number) => {
+    const all = (mem.current ??= loadQuizMem(studentId, today, R.mode));
+    const seen = all[qtype];
+    const pick = qtype === "mix" ? pickQuestion(R, Math.random, 5, notes, only, seen) : pickLink(R, qtype, Math.random, 3, only, seen);
     if (pick) {
+      const rep = seen.idx.includes(pidx(pick.pos, R.mode));
+      // اختبار بعدد محدّد ونفدت أسئلة اختيارها الجديدة: ننهيه بنتيجتها بدل أن نعيد عليها
+      if (rep && count > 0 && answered > 0) {
+        turn.current++;
+        setSpent(true);
+        setStage("done");
+        return;
+      }
       // لم يبقَ في اختيارها سؤال جديد: نخبرها أن الأسئلة تُعاد
-      setAgain(seen.current.idx.includes(pidx(pick.pos, R.mode)));
-      seen.current.idx.push(pidx(pick.pos, R.mode));
-      if (pick.note) seen.current.notes.push(pick.note);
+      setAgain(rep);
+      seen.idx.push(pidx(pick.pos, R.mode));
+      if (pick.note) seen.notes.push(pick.note);
+      saveQuizMem(studentId, all);
     }
     const mine = ++turn.current;
     setShown(false);
@@ -1266,17 +1317,57 @@ function QuizSheet({
       });
   };
   const start = () => {
-    seen.current = { idx: [], notes: [] };
-    setTally({ ok: 0, total: 0 });
+    setLog([]);
+    setSpent(false);
+    setCopied(false);
+    setManual(false);
     setStage("run");
-    load();
+    load(0);
+  };
+  const finish = () => {
+    turn.current++;
+    setStage("done");
   };
 
-  const answer = (res: "ok" | "mid" | "no") => {
+  const answer = (res: QuizRes) => {
     if (!q) return;
-    setTally((t) => ({ ok: t.ok + (res === "ok" ? 1 : 0), total: t.total + 1 }));
+    const n = log.length + 1;
+    setLog((l) => [...l, { pick: q.pick, res }]);
     onResult(q.pick, res);
-    load();
+    if (count > 0 && n >= count) finish();
+    else load(n);
+  };
+
+  const typeLabel = QUIZ_TYPES.find((o) => o.k === qtype)?.l ?? "";
+  const mid = log.filter((x) => x.res === "mid");
+  const no = log.filter((x) => x.res === "no");
+  const shareText = () =>
+    [
+      "🎲 نتيجة «اختبري نفسكِ»",
+      `📅 ${dateLabel(today)}`,
+      `🎯 ${onlyLabel} · ${typeLabel}`,
+      `النتيجة: ${ar(tally.ok)} من ${ar(tally.total)}`,
+      `✅ أكملتُها ${ar(tally.ok)} · 🟡 تعثّرتُ ${ar(mid.length)} · 🔴 لم أتذكّر ${ar(no.length)}`,
+      ...(no.length || mid.length ? ["", "مواضع تحتاج مراجعة:", ...no.map((x) => `🔴 ${quizSpot(x.pick)}`), ...mid.map((x) => `🟡 ${quizSpot(x.pick)}`)] : ["", "ما شاء الله، بلا أخطاء 🌟"]),
+    ].join("\n");
+  const share = async () => {
+    const text = shareText();
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ text });
+        return;
+      }
+    } catch (e) {
+      // أغلقت نافذة الإرسال بنفسها
+      if ((e as Error)?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      // لا مشاركة ولا نسخ في هذا المتصفح: نعرض النص لتنسخه بيدها، ومعه رابط واتساب
+      setManual(true);
+    }
   };
 
   return (
@@ -1370,6 +1461,19 @@ function QuizSheet({
               </button>
             ))}
           </div>
+          <p className="mt-4 font-kufi text-sm font-bold text-plum-800">كم سؤالاً؟</p>
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
+            {QUIZ_COUNTS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setCount(n)}
+                className={`rounded-xl border px-1 py-2.5 font-kufi text-sm font-bold transition ${count === n ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
+              >
+                {n ? ar(n) : "مفتوح"}
+              </button>
+            ))}
+          </div>
           <PrimaryBtn className="mt-3" onClick={start}>
             ابدئي الاختبار
           </PrimaryBtn>
@@ -1380,6 +1484,53 @@ function QuizSheet({
                 ? "تظهر لكِ آخر آية في السورة فتقرئين أول السورة التي بعدها في حفظكِ، ثم تكشفينه وتقارنين."
                 : "تظهر لكِ آية فتكملين ما بعدها من حفظكِ، ثم تكشفين التكملة وتقارنين."}
           </p>
+        </div>
+      ) : stage === "done" ? (
+        <div>
+          <div className="rounded-2xl bg-plum-50 px-4 py-5 text-center">
+            <p className="text-xs font-bold text-plum-700">
+              🎯 {onlyLabel} · {typeLabel}
+            </p>
+            <p className="mt-2 font-kufi text-4xl font-bold text-plum-800">
+              {ar(tally.ok)} <span className="text-lg text-plum-700">من {ar(tally.total)}</span>
+            </p>
+            <p className="mt-1 text-sm font-bold text-plum-700">{tally.total && tally.ok === tally.total ? "ما شاء الله، بلا أخطاء 🌟" : tally.ok * 2 >= tally.total ? "أحسنتِ، وقوّي ما تعثّرتِ فيه 💪" : "لا بأس، راجعي مواضعكِ وأعيدي المحاولة 💪"}</p>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center font-kufi text-xs font-bold">
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-emerald-800">✅ أكملتُها {ar(tally.ok)}</p>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 py-2 text-amber-800">🟡 تعثّرتُ {ar(mid.length)}</p>
+            <p className="rounded-xl border border-red-200 bg-red-50 py-2 text-red-800">🔴 لم أتذكّر {ar(no.length)}</p>
+          </div>
+          {spent && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-relaxed text-amber-800">انتهت أسئلة هذا الاختيار الجديدة لليوم، فتوقّف الاختبار عند {ar(tally.total)}.</p>}
+          {(no.length > 0 || mid.length > 0) && (
+            <>
+              <p className="mt-4 font-kufi text-sm font-bold text-plum-800">مواضع تحتاج مراجعة</p>
+              <ul className="mt-2 space-y-1.5">
+                {[...no, ...mid].map((x, i) => (
+                  <li key={i} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold ${x.res === "no" ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+                    <span>{x.res === "no" ? "🔴" : "🟡"}</span>
+                    <span className="min-w-0 flex-1">{quizSpot(x.pick)}</span>
+                  </li>
+                ))}
+              </ul>
+              {no.length > 0 && <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">ما لم تتذكّريه أُضيف إلى «📒 مواضع أخطائي».</p>}
+            </>
+          )}
+          <PrimaryBtn className="mt-4" onClick={share}>
+            📤 أرسلي النتيجة
+          </PrimaryBtn>
+          {copied && <p className="mt-2 text-center text-xs font-bold text-emerald-800">نُسخت النتيجة، الصقيها حيث تريدين.</p>}
+          {manual && (
+            <div className="mt-2">
+              <textarea readOnly dir="rtl" rows={6} value={shareText()} onFocus={(e) => e.currentTarget.select()} className={`${inputCls} text-xs leading-relaxed`} />
+              <a href={`https://wa.me/?text=${encodeURIComponent(shareText())}`} target="_blank" rel="noopener noreferrer" className="mt-2 block w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-center font-kufi text-sm font-bold text-emerald-800">
+                أرسليها بالواتساب
+              </a>
+            </div>
+          )}
+          <button type="button" onClick={() => setStage("pick")} className="mt-2 w-full rounded-xl border border-plum-200 bg-white py-3 font-kufi text-sm font-bold text-plum-700">
+            اختبار جديد
+          </button>
         </div>
       ) : (
         <>
@@ -1392,17 +1543,20 @@ function QuizSheet({
               غيّري
             </button>
           </div>
-      {tally.total > 0 && (
-        <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">
-          أجبتِ {ar(tally.total)} · الصحيح منها {ar(tally.ok)}
-        </p>
-      )}
+      <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-plum-50 px-3 py-2 text-xs font-bold text-plum-700">
+        <span>{count > 0 ? `السؤال ${ar(Math.min(count, tally.total + 1))} من ${ar(count)}` : `أجبتِ ${ar(tally.total)}`}{tally.total > 0 && ` · الصحيح ${ar(tally.ok)}`}</span>
+        {tally.total > 0 && (
+          <button type="button" onClick={finish} className="shrink-0 font-kufi text-xs font-bold text-plum-700 underline decoration-plum-200 underline-offset-4">
+            إنهاء وعرض النتيجة
+          </button>
+        )}
+      </div>
       {busy ? (
         <p className="py-10 text-center text-sm font-bold text-silver-600">جارٍ تجهيز السؤال…</p>
       ) : err ? (
         <div className="py-6 text-center">
           <p className="text-sm font-bold text-amber-800">تعذّر تحميل الآيات. تأكدي من اتصالكِ بالإنترنت.</p>
-          <PrimaryBtn className="mt-3" onClick={load}>
+          <PrimaryBtn className="mt-3" onClick={() => load(log.length)}>
             حاولي مرة أخرى
           </PrimaryBtn>
         </div>
@@ -1442,7 +1596,7 @@ function QuizSheet({
               <PrimaryBtn className="mt-3" onClick={() => setShown(true)}>
                 {q.pick.link === "face" ? "اكشفي أول الوجه" : q.pick.link === "surah" ? "اكشفي أول السورة" : "اكشفي التكملة"}
               </PrimaryBtn>
-              <button type="button" onClick={load} className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-silver-600">
+              <button type="button" onClick={() => load(log.length)} className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-silver-600">
                 سؤال آخر
               </button>
             </>
