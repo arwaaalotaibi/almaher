@@ -599,6 +599,7 @@ export interface QuizPick {
   seg: number; // فهرس المقطع
   pos: Pos; // الآية المعروضة
   until: number; // آخر آية تُكشف في التكملة (في السورة نفسها)
+  note?: string; // السؤال من موضع خطأ (معرّفه)
 }
 /** آخر آية من السورة داخل المقرر */
 function lastInScope(sc: ReviewScope, surah: number): number {
@@ -648,7 +649,9 @@ export function pickQuestion(
   rnd: () => number = Math.random,
   more = 5,
   notes: ReviewNote[] = [],
-  only: QuizOnly | null = null
+  only: QuizOnly | null = null,
+  /** ما سُئل في هذه الجلسة: مواضع (فهارس) ومعرّفات مواضع الأخطاء — فلا يتكرر السؤال */
+  seen: { idx: number[]; notes: string[] } = { idx: [], notes: [] }
 ): QuizPick | null {
   if (!R.scope || !R.sts.length) return null;
   const mode = R.mode;
@@ -674,12 +677,15 @@ export function pickQuestion(
     return { seg: st.seg.i, pos, until: Math.min(end, Math.max(pos.ayah + more, minUntil)) };
   };
 
-  // 📒 نصف الأسئلة من مواضع أخطائها (داخل ما اختارته): تُعرض الآية السابقة لتكمل منها إلى موضع الخطأ
-  const open = notes.filter((n) => !n.ok && validNote(n) && inside(pidx({ surah: n.s, ayah: n.a }, mode)));
-  if (open.length && rnd() < 0.5) {
+  // قريب ممّا سُئل (الآية نفسها أو جاراتها) = تكرار
+  const near = (i: number, span = 3) => seen.idx.some((x) => Math.abs(x - i) <= span);
+  // 📒 بعض الأسئلة من مواضع أخطائها (داخل ما اختارته): تُعرض الآية السابقة لتكمل منها إلى موضع الخطأ.
+  // كل موضع يُسأل مرة واحدة في الجلسة
+  const open = notes.filter((n) => !n.ok && validNote(n) && !seen.notes.includes(n.id) && inside(pidx({ surah: n.s, ayah: n.a }, mode)));
+  if (open.length && rnd() < 0.4) {
     const n = open[Math.floor(rnd() * open.length)];
     const q = make({ surah: n.s, ayah: Math.max(1, n.a - 1) }, Math.min(n.b, n.a + more + 2));
-    if (q) return q;
+    if (q && !near(pidx(q.pos, mode), 0)) return { ...q, note: n.id };
   }
   // وزن الموضع بحال مربعه: 🔴 ٤ · 🟡 ٢٫٥ · بعضه ٢ · لم يُراجَع ١٫٥ · 🟢 ١
   const weight = (s: SegStatus) => (s.state === "done" ? (s.rating === "r" ? 4 : s.rating === "y" ? 2.5 : 1) : s.state === "part" ? 2 : 1.5);
@@ -700,14 +706,23 @@ export function pickQuestion(
     // قبول بنسبة الوزن (فالأضعف أكثر ظهوراً)
     if (rnd() > weight(st) / 4) continue;
     const q = make(posAt(i, mode));
-    if (q) return q;
+    if (q && !near(pidx(q.pos, mode))) return q;
   }
-  // احتياط: أول موضع صالح
-  for (const [l, h] of ranges) for (let i = l; i <= h; i++) {
-    const q = make(posAt(i, mode));
-    if (q) return q;
+  // المدى صغير أو سُئل أكثره: أي موضع صالح لم يُسأل بعينه، مبتدئين من موضع عشوائي
+  const all: number[] = [];
+  for (const [l, h] of ranges) for (let i = l; i <= h; i++) all.push(i);
+  const off = Math.floor(rnd() * all.length);
+  let fallback: QuizPick | null = null;
+  for (let k = 0; k < all.length; k++) {
+    const q = make(posAt(all[(off + k) % all.length], mode));
+    if (!q) continue;
+    const qi = pidx(q.pos, mode);
+    if (!seen.idx.includes(qi)) return q;
+    // كل المواضع سُئلت: نعيد ما ليس آخر سؤال
+    if (!fallback && seen.idx[seen.idx.length - 1] !== qi) fallback = q;
+    if (!fallback) fallback = q;
   }
-  return null;
+  return fallback;
 }
 
 /** نتيجة سؤال تُنزل تقييم ما رُوجع من المقطع (ولا ترفعه أبداً): to="r" يحتاج إعادة، "y" متوسط */

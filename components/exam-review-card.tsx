@@ -1186,6 +1186,9 @@ function QuizSheet({
   const [shown, setShown] = useState(false);
   const [tally, setTally] = useState({ ok: 0, total: 0 });
   const turn = useRef(0);
+  // ما سُئل في هذه الجلسة (فلا يتكرر السؤال)
+  const seen = useRef<{ idx: number[]; notes: string[] }>({ idx: [], notes: [] });
+  const [again, setAgain] = useState(false);
   // 🎯 من أين تختبر نفسها: كل مقررها · جزء · سورة · أوجه
   const [stage, setStage] = useState<"pick" | "run">("pick");
   const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages">("all");
@@ -1211,7 +1214,13 @@ function QuizSheet({
   const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : "كل مقرركِ";
 
   const load = () => {
-    const pick = pickQuestion(R, Math.random, 5, notes, only);
+    const pick = pickQuestion(R, Math.random, 5, notes, only, seen.current);
+    if (pick) {
+      // لم يبقَ في اختيارها سؤال جديد: نخبرها أن الأسئلة تُعاد
+      setAgain(seen.current.idx.includes(pidx(pick.pos, R.mode)));
+      seen.current.idx.push(pidx(pick.pos, R.mode));
+      if (pick.note) seen.current.notes.push(pick.note);
+    }
     const mine = ++turn.current;
     setShown(false);
     setErr(false);
@@ -1235,6 +1244,7 @@ function QuizSheet({
       });
   };
   const start = () => {
+    seen.current = { idx: [], notes: [] };
     setTally({ ok: 0, total: 0 });
     setStage("run");
     load();
@@ -1355,6 +1365,11 @@ function QuizSheet({
         <p className="py-8 text-center text-sm font-bold text-silver-600">لا يوجد فيما اخترتِه ما يكفي لسؤال. جرّبي اختياراً آخر.</p>
       ) : (
         <div>
+          {again && (
+            <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-relaxed text-amber-800">
+              مررتِ على أسئلة هذا الاختيار كلها، وهذه إعادة. اضغطي «غيّري» لاختيار آخر.
+            </p>
+          )}
           <p className="text-center text-xs font-bold text-silver-600">
             سورة {surahName(q.pick.pos.surah)} · أكملي من قوله تعالى
           </p>
