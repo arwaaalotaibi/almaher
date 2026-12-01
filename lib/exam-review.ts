@@ -600,7 +600,12 @@ export interface QuizPick {
   pos: Pos; // الآية المعروضة
   until: number; // آخر آية تُكشف في التكملة (في السورة نفسها)
   note?: string; // السؤال من موضع خطأ (معرّفه)
+  /** 🔗 سؤال ربط: آخر الوجه ← أول الوجه التالي، أو آخر السورة ← أول التي بعدها في حفظها */
+  link?: "face" | "surah";
+  rev?: Pos; // أول آية تُكشف في سؤال الربط (وتنتهي التكملة عند until في سورتها)
+  page?: number; // رقم الوجه الذي انتهى (ربط الأوجه)
 }
+export type QuizType = "mix" | "face" | "surah";
 /** آخر آية من السورة داخل المقرر */
 function lastInScope(sc: ReviewScope, surah: number): number {
   return surah === sc.to.surah ? Math.min(sc.to.ayah, lastAyah(surah)) : lastAyah(surah);
@@ -723,6 +728,57 @@ export function pickQuestion(
     if (!fallback) fallback = q;
   }
   return fallback;
+}
+
+/** 🔗 سؤال ربط: تُعرض آخر آية (في الوجه أو السورة) وتُكشف أول `show` آيات ممّا بعدها في مسار حفظها.
+    الموضع المعروض داخل اختيارها (only)، وما بعده داخل المقرر. كل انتقال يُسأل مرة في الجلسة */
+export function pickLink(
+  R: Resolved,
+  type: "face" | "surah",
+  rnd: () => number = Math.random,
+  show = 3,
+  only: QuizOnly | null = null,
+  seen: { idx: number[]; notes: string[] } = { idx: [], notes: [] }
+): QuizPick | null {
+  if (!R.scope || !R.sts.length) return null;
+  const sc = R.scope;
+  const mode = R.mode;
+  const S = pidx(sc.from, mode);
+  const E = pidx(sc.to, mode);
+  const ranges: [number, number][] = only ? customRanges(sc, only.a, only.b).ranges : [[S, E]];
+  if (!ranges.length) return null;
+  const inside = (i: number) => ranges.some(([l, h]) => i >= l && i <= h);
+  const list: QuizPick[] = [];
+  const push = (x: Pos, y: Pos, page?: number) => {
+    const i = pidx(x, mode);
+    const j = pidx(y, mode);
+    // ما بعده هو التالي فعلاً في مسار حفظها
+    if (j !== i + 1 || i < S || j > E || !inside(i)) return;
+    const st = R.sts.find((s) => j >= s.seg.lo && j <= s.seg.hi);
+    if (!st) return;
+    const until = Math.min(lastInScope(sc, y.surah), y.ayah + show - 1);
+    if (until < y.ayah) return;
+    list.push({ seg: st.seg.i, pos: x, until, link: type, rev: y, ...(page ? { page } : {}) });
+  };
+  if (type === "face") {
+    const [p1, p2] = scopePages(sc);
+    for (let p = Math.max(1, p1 - 1); p <= p2 && p < 604; p++) push(pageEnd(p), pageStart(p + 1), p);
+  } else {
+    for (const s of scopeSurahs(sc)) {
+      const x = { surah: s, ayah: lastAyah(s) };
+      const i = pidx(x, mode);
+      if (i < S || i >= E) continue;
+      push(x, posAt(i + 1, mode));
+    }
+  }
+  if (!list.length) return null;
+  const fresh = list.filter((q) => !seen.idx.includes(pidx(q.pos, mode)));
+  if (fresh.length) return fresh[Math.floor(rnd() * fresh.length)];
+  // سُئلت كلها: نعيد ما ليس آخر سؤال
+  const last = seen.idx[seen.idx.length - 1];
+  const rest = list.filter((q) => pidx(q.pos, mode) !== last);
+  const pool = rest.length ? rest : list;
+  return pool[Math.floor(rnd() * pool.length)];
 }
 
 /** نتيجة سؤال تُنزل تقييم ما رُوجع من المقطع (ولا ترفعه أبداً): to="r" يحتاج إعادة، "y" متوسط */

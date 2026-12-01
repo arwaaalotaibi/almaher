@@ -39,6 +39,7 @@ import {
   noteLabel,
   notesOf,
   pickQuestion,
+  pickLink,
   piecesLabel,
   planFaces,
   posAt,
@@ -63,6 +64,7 @@ import {
   type PlanDayF,
   type QuizOnly,
   type QuizPick,
+  type QuizType,
   type Rating,
   type Resolved,
   type ReviewNote,
@@ -841,7 +843,11 @@ export function ExamReviewCard({
             const seg = R.segs[pick.seg];
             let nx = seg && res !== "ok" ? downgrade(review, mode, seg, res === "no" ? "r" : "y") : review;
             // 📒 «لم أتذكّر»: موضع التكملة يُضاف إلى مواضع أخطائها
-            if (res === "no") nx = addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
+            // وفي سؤال الربط: أول آية من الوجه أو السورة التالية، ونوعه «ربط»
+            if (res === "no")
+              nx = pick.rev
+                ? addNote(nx, { s: pick.rev.surah, a: pick.rev.ayah, b: pick.rev.ayah, t: "link", q: true }, today)
+                : addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
             if (nx !== review) save(nx);
           }}
         />
@@ -1180,7 +1186,7 @@ function QuizSheet({
   onClose: () => void;
   onResult: (pick: QuizPick, res: "ok" | "mid" | "no") => void;
 }) {
-  const [q, setQ] = useState<{ pick: QuizPick; ayahs: WardAyah[] } | null>(null);
+  const [q, setQ] = useState<{ pick: QuizPick; ayahs: WardAyah[]; pre?: WardAyah } | null>(null);
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(true);
   const [shown, setShown] = useState(false);
@@ -1192,6 +1198,8 @@ function QuizSheet({
   // 🎯 من أين تختبر نفسها: كل مقررها · جزء · سورة · أوجه
   const [stage, setStage] = useState<"pick" | "run">("pick");
   const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages">("all");
+  // 🔗 نوع الأسئلة: منوّع · ربط الأوجه · ربط السور
+  const [qtype, setQtype] = useState<QuizType>("mix");
   const juzList = useMemo(() => (R.scope ? scopeJuz(R.scope) : []), [R.scope]);
   const surahList = useMemo(() => (R.scope ? scopeSurahs(R.scope) : []), [R.scope]);
   const pages = useMemo<[number, number]>(() => (R.scope ? scopePages(R.scope) : [1, 1]), [R.scope]);
@@ -1214,7 +1222,7 @@ function QuizSheet({
   const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : "كل مقرركِ";
 
   const load = () => {
-    const pick = pickQuestion(R, Math.random, 5, notes, only, seen.current);
+    const pick = qtype === "mix" ? pickQuestion(R, Math.random, 5, notes, only, seen.current) : pickLink(R, qtype, Math.random, 3, only, seen.current);
     if (pick) {
       // لم يبقَ في اختيارها سؤال جديد: نخبرها أن الأسئلة تُعاد
       setAgain(seen.current.idx.includes(pidx(pick.pos, R.mode)));
@@ -1230,11 +1238,25 @@ function QuizSheet({
       return;
     }
     setBusy(true);
-    fetchWardAyahs(pick.pos, { surah: pick.pos.surah, ayah: pick.until })
-      .then((ayahs) => {
+    // سؤال الربط: الآية المعروضة ثم أول آيات ما بعدها (قد تكون في سورة أخرى)
+    const rev = pick.rev;
+    (rev
+      ? Promise.all([
+          fetchWardAyahs({ surah: pick.pos.surah, ayah: 1 }, { surah: pick.pos.surah, ayah: SURAH_AYAHS[pick.pos.surah - 1] ?? pick.pos.ayah }),
+          fetchWardAyahs(rev, { surah: rev.surah, ayah: pick.until }),
+        ]).then(([x, y]) => {
+          const cur = x.find((a) => a.ayah === pick.pos.ayah);
+          if (!cur) return { ayahs: y, pre: undefined };
+          // آية تتكرر في سورتها (مثل «فبأي آلاء ربكما تكذبان»): تُعرض التي قبلها معها ليتّضح الموضع. وغير المكررة تظهر وحدها
+          const twice = x.some((a) => a.ayah !== cur.ayah && plainAyah(a) === plainAyah(cur));
+          return { ayahs: [cur, ...y], pre: twice ? x.find((a) => a.ayah === cur.ayah - 1) : undefined };
+        })
+      : fetchWardAyahs(pick.pos, { surah: pick.pos.surah, ayah: pick.until }).then((ayahs) => ({ ayahs, pre: undefined }))
+    )
+      .then(({ ayahs, pre }) => {
         if (mine !== turn.current) return;
         if (ayahs.length < 2) throw new Error("short");
-        setQ({ pick, ayahs });
+        setQ({ pick, ayahs, pre });
         setBusy(false);
       })
       .catch(() => {
@@ -1334,15 +1356,38 @@ function QuizSheet({
               {only ? rangeLabel(only.a, only.b) : R.scope ? rangeLabel(R.scope.from, R.scope.to) : ""}
             </p>
           )}
+          <p className="mt-4 font-kufi text-sm font-bold text-plum-800">نوع الأسئلة</p>
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            {QUIZ_TYPES.map((o) => (
+              <button
+                key={o.k}
+                type="button"
+                onClick={() => setQtype(o.k)}
+                className={`rounded-xl border px-1 py-2.5 font-kufi text-xs font-bold transition ${qtype === o.k ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
+              >
+                <span className="block text-base">{o.i}</span>
+                {o.l}
+              </button>
+            ))}
+          </div>
           <PrimaryBtn className="mt-3" onClick={start}>
             ابدئي الاختبار
           </PrimaryBtn>
-          <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">تظهر لكِ آية فتكملين ما بعدها من حفظكِ، ثم تكشفين التكملة وتقارنين.</p>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">
+            {qtype === "face"
+              ? "تظهر لكِ آخر آية في الوجه فتقرئين أول الوجه الذي بعده من حفظكِ، ثم تكشفينه وتقارنين. والأوجه بحسب مصحف المدينة."
+              : qtype === "surah"
+                ? "تظهر لكِ آخر آية في السورة فتقرئين أول السورة التي بعدها في حفظكِ، ثم تكشفينه وتقارنين."
+                : "تظهر لكِ آية فتكملين ما بعدها من حفظكِ، ثم تكشفين التكملة وتقارنين."}
+          </p>
         </div>
       ) : (
         <>
           <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-cream px-3 py-2">
-            <span className="min-w-0 truncate text-xs font-bold text-plum-700">🎯 {onlyLabel}</span>
+            <span className="min-w-0 truncate text-xs font-bold text-plum-700">
+              🎯 {onlyLabel}
+              {qtype !== "mix" && ` · ${QUIZ_TYPES.find((o) => o.k === qtype)?.l}`}
+            </span>
             <button type="button" onClick={() => setStage("pick")} className="shrink-0 font-kufi text-xs font-bold text-plum-700 underline decoration-plum-200 underline-offset-4">
               غيّري
             </button>
@@ -1362,7 +1407,7 @@ function QuizSheet({
           </PrimaryBtn>
         </div>
       ) : !q ? (
-        <p className="py-8 text-center text-sm font-bold text-silver-600">لا يوجد فيما اخترتِه ما يكفي لسؤال. جرّبي اختياراً آخر.</p>
+        <p className="py-8 text-center text-sm font-bold text-silver-600">{qtype === "face" ? "لا يوجد فيما اخترتِه انتقال من وجه إلى وجه. جرّبي اختياراً أوسع." : qtype === "surah" ? "لا يوجد فيما اخترتِه انتقال من سورة إلى سورة. جرّبي اختياراً أوسع." : "لا يوجد فيما اخترتِه ما يكفي لسؤال. جرّبي اختياراً آخر."}</p>
       ) : (
         <div>
           {again && (
@@ -1371,16 +1416,31 @@ function QuizSheet({
             </p>
           )}
           <p className="text-center text-xs font-bold text-silver-600">
-            سورة {surahName(q.pick.pos.surah)} · أكملي من قوله تعالى
+            {q.pick.link === "face"
+              ? `آخر الوجه ${ar(q.pick.page ?? 0)} · سورة ${surahName(q.pick.pos.surah)}`
+              : q.pick.link === "surah"
+                ? `آخر سورة ${surahName(q.pick.pos.surah)}`
+                : `سورة ${surahName(q.pick.pos.surah)} · أكملي من قوله تعالى`}
           </p>
           <p className="mt-2 rounded-2xl bg-cream px-4 py-4 text-center font-body text-2xl font-medium leading-[2.2] text-ink" dir="rtl">
-            {q.ayahs[0].text} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(q.ayahs[0].ayah)}</span>
+            {q.pre && (
+              <span className="text-xl text-silver-600">
+                {plainAyah(q.pre)} <span className="mx-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-plum-100 bg-white px-1 align-middle font-kufi text-[10px] font-bold text-silver-600">{ar(q.pre.ayah)}</span>{" "}
+              </span>
+            )}
+            {plainAyah(q.ayahs[0])} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(q.ayahs[0].ayah)}</span>
           </p>
           {!shown ? (
             <>
-              <p className="mt-3 text-center text-xs leading-relaxed text-plum-700">سمّعي ما بعدها من حفظكِ، ثم اكشفي التكملة وقارني.</p>
+              <p className="mt-3 text-center text-xs leading-relaxed text-plum-700">
+                {q.pick.link === "face"
+                  ? "بمَ يبدأ الوجه الذي بعده؟ اقرئيه من حفظكِ، ثم اكشفي وقارني."
+                  : q.pick.link === "surah"
+                    ? `بمَ تبدأ سورة ${surahName(q.pick.rev?.surah ?? 1)}؟ اقرئيها من حفظكِ، ثم اكشفي وقارني.`
+                    : "سمّعي ما بعدها من حفظكِ، ثم اكشفي التكملة وقارني."}
+              </p>
               <PrimaryBtn className="mt-3" onClick={() => setShown(true)}>
-                اكشفي التكملة
+                {q.pick.link === "face" ? "اكشفي أول الوجه" : q.pick.link === "surah" ? "اكشفي أول السورة" : "اكشفي التكملة"}
               </PrimaryBtn>
               <button type="button" onClick={load} className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-silver-600">
                 سؤال آخر
@@ -1388,10 +1448,15 @@ function QuizSheet({
             </>
           ) : (
             <>
-              <p className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 font-body text-xl font-medium leading-[2.2] text-ink" dir="rtl">
+              {q.pick.link && q.pick.rev && (
+                <p className="mt-3 text-center text-xs font-bold text-emerald-800">
+                  {q.pick.link === "face" ? `أول الوجه ${ar((q.pick.page ?? 0) + 1)} · سورة ${surahName(q.pick.rev.surah)}` : `أول سورة ${surahName(q.pick.rev.surah)}`}
+                </p>
+              )}
+              <p className={`${q.pick.link ? "mt-1.5" : "mt-3"} rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 font-body text-xl font-medium leading-[2.2] text-ink`} dir="rtl">
                 {q.ayahs.slice(1).map((a) => (
-                  <span key={a.ayah}>
-                    {a.text} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(a.ayah)}</span>{" "}
+                  <span key={`${a.surah}:${a.ayah}`}>
+                    {plainAyah(a)} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(a.ayah)}</span>{" "}
                   </span>
                 ))}
               </p>
@@ -1418,6 +1483,18 @@ function QuizSheet({
       )}
     </Sheet>
   );
+}
+
+const QUIZ_TYPES: { k: QuizType; i: string; l: string }[] = [
+  { k: "mix", i: "🎲", l: "منوّع" },
+  { k: "face", i: "🔗", l: "ربط الأوجه" },
+  { k: "surah", i: "📖", l: "ربط السور" },
+];
+/** نص الآية بلا البسملة التي يُلحقها المصدر بأول كل سورة (غير الفاتحة) */
+function plainAyah(a: WardAyah): string {
+  if (a.ayah !== 1 || a.surah === 1 || a.surah === 9) return a.text;
+  const w = a.text.trim().split(/\s+/);
+  return w.length > 4 && w[0].startsWith("بِسْمِ") ? w.slice(4).join(" ") : a.text;
 }
 
 /* ================== 📝 موضع من اختياري ================== */
