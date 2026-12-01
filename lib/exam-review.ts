@@ -781,6 +781,59 @@ export function pickLink(
   return pool[Math.floor(rnd() * pool.length)];
 }
 
+/** 📒 سؤال من مواضع أخطائها المفتوحة فقط، وكل موضع مرة. موضع نوعه «ربط» في أول وجه أو سورة
+    يُسأل سؤالَ ربط (ما قبله في مسار حفظها ثم هو)، وغيره تُعرض الآية التي قبله لتكمل منها */
+export function pickNoteQuestion(R: Resolved, rnd: () => number = Math.random, more = 5, notes: ReviewNote[] = [], seen: string[] = []): QuizPick | null {
+  if (!R.scope || !R.sts.length) return null;
+  const sc = R.scope;
+  const mode = R.mode;
+  const S = pidx(sc.from, mode);
+  const E = pidx(sc.to, mode);
+  const segOf = (i: number) => R.sts.find((x) => i >= x.seg.lo && i <= x.seg.hi);
+  const list: QuizPick[] = [];
+  for (const n of notes) {
+    if (n.ok || !validNote(n)) continue;
+    const end = lastInScope(sc, n.s);
+    const j = pidx({ surah: n.s, ayah: n.a }, mode);
+    if (j < S || j > E || n.a > end) continue;
+    /** سؤال ربط: ما قبل الموضع في مسار حفظها ثم الموضع نفسه */
+    const asLink = (): boolean => {
+      if (j <= S) return false;
+      const x = posAt(j - 1, mode);
+      const cross = x.surah !== n.s;
+      const st = segOf(j);
+      if (!st) return false;
+      list.push({ seg: st.seg.i, pos: x, until: Math.min(end, n.a + 2), link: cross ? "surah" : "face", rev: { surah: n.s, ayah: n.a }, ...(cross ? {} : { page: pageOf(x.surah, x.ayah) }), note: n.id });
+      return true;
+    };
+    if (n.t === "link" && j > S) {
+      const x = posAt(j - 1, mode);
+      if ((x.surah !== n.s || pageOf(x.surah, x.ayah) !== pageOf(n.s, n.a)) && asLink()) continue;
+    }
+    let a = Math.max(1, n.a - 1);
+    if (a >= end) {
+      // لا آية بعدها في مقررها من هذه السورة: تُسأل بما قبلها في مسارها
+      if (end <= 1) {
+        asLink();
+        continue;
+      }
+      a = end - 1;
+    }
+    const pos = { surah: n.s, ayah: a };
+    const i = pidx(pos, mode);
+    const st = i >= S && i <= E ? segOf(i) : undefined;
+    if (!st) continue;
+    list.push({ seg: st.seg.i, pos, until: Math.min(end, Math.max(a + more, Math.min(n.b, n.a + more + 2))), note: n.id });
+  }
+  if (!list.length) return null;
+  const fresh = list.filter((q) => !seen.includes(q.note!));
+  if (fresh.length) return fresh[Math.floor(rnd() * fresh.length)];
+  const last = seen[seen.length - 1];
+  const rest = list.filter((q) => q.note !== last);
+  const pool = rest.length ? rest : list;
+  return pool[Math.floor(rnd() * pool.length)];
+}
+
 /** نتيجة سؤال تُنزل تقييم ما رُوجع من المقطع (ولا ترفعه أبداً): to="r" يحتاج إعادة، "y" متوسط */
 export function downgrade(st: ReviewState, mode: RMode, seg: Segment, to: "r" | "y"): ReviewState {
   if (st.m && st.m !== mode) return st;
