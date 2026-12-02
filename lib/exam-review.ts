@@ -75,6 +75,8 @@ export interface ReviewState {
   prio?: [number, number][];
   /** 📒 مواضع أخطائها: ما كتبته أو أضافه «اختبري نفسكِ» */
   notes?: ReviewNote[];
+  /** 🎲 عدّاد «اختبري نفسكِ» (لا يُعرض للطالبة): اختبارات أتمّتها · أسئلة أجابتها · يوم آخر اختبار */
+  qz?: { n: number; q: number; d: string };
 }
 
 export type NoteType = "forget" | "similar" | "tashkeel" | "link";

@@ -221,9 +221,15 @@ export function ExamReviewCard({
     };
   }, [studentId, exam]);
 
+  // أحدث حالة محفوظة: نداءان متتاليان في الحدث نفسه (إجابة ثم نهاية الاختبار) لا يمحو أحدهما الآخر
+  const live = useRef<ReviewState | null>(null);
+  useEffect(() => {
+    live.current = review;
+  }, [review]);
   const save = (next: ReviewState) => {
     // سجلّ اليوم يطابق ما هو مراجَع فعلاً (فالتراجع يُنقصه، والتكرار لا يضاعفه)
     const st = syncToday({ ...next, u: Date.now() }, isoOf(new Date()));
+    live.current = st;
     setReview(st);
     writeLocal(studentId, st);
     if (timer.current) window.clearTimeout(timer.current);
@@ -841,18 +847,25 @@ export function ExamReviewCard({
           studentId={studentId}
           today={today}
           onClose={() => setQuizOpen(false)}
-          onMaster={(id) => save(toggleNote(review, id, today))}
+          onMaster={(id) => save(toggleNote(live.current ?? review, id, today))}
+          onDone={(answered) => {
+            // عدّاد الاستعمال فقط: لا أسئلة ولا درجات، ولا يُعرض لها
+            const cur = live.current ?? review;
+            const z = cur.qz;
+            save({ ...cur, qz: { n: (Number.isFinite(z?.n) ? z!.n : 0) + 1, q: (Number.isFinite(z?.q) ? z!.q : 0) + answered, d: today } });
+          }}
           notes={notes}
           onResult={(pick, res) => {
+            const cur = live.current ?? review;
             const seg = R.segs[pick.seg];
-            let nx = seg && res !== "ok" ? downgrade(review, mode, seg, res === "no" ? "r" : "y") : review;
+            let nx = seg && res !== "ok" ? downgrade(cur, mode, seg, res === "no" ? "r" : "y") : cur;
             // 📒 «لم أتذكّر» و«تعثّرتُ»: موضع التكملة يُضاف إلى مواضع أخطائها
             // وفي سؤال الربط: أول آية من الوجه أو السورة التالية، ونوعه «ربط»
             if (res !== "ok")
               nx = pick.rev
                 ? addNote(nx, { s: pick.rev.surah, a: pick.rev.ayah, b: pick.rev.ayah, t: "link", q: true }, today)
                 : addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
-            if (nx !== review) save(nx);
+            if (nx !== cur) save(nx);
           }}
         />
       )}
@@ -1233,6 +1246,7 @@ function QuizSheet({
   onClose,
   onResult,
   onMaster,
+  onDone,
 }: {
   R: Resolved;
   studentId: string;
@@ -1241,6 +1255,8 @@ function QuizSheet({
   onClose: () => void;
   /** «أتقنتُه» لموضع خطأ أكملته صحيحاً */
   onMaster: (noteId: string) => void;
+  /** انتهى اختبار أجابت فيه answered سؤالاً */
+  onDone: (answered: number) => void;
   onResult: (pick: QuizPick, res: "ok" | "mid" | "no") => void;
 }) {
   const [q, setQ] = useState<{ pick: QuizPick; ayahs: WardAyah[]; pre?: WardAyah } | null>(null);
@@ -1339,6 +1355,7 @@ function QuizSheet({
     stopAudio();
     setAsk(null);
     if (items.length) {
+      onDone(items.length);
       const h: QuizHist[] = [{ d: today, ok: items.filter((x) => x.res === "ok").length, total: items.length, l: runLabel }, ...loadQuizHist(studentId)].slice(0, 5);
       try {
         localStorage.setItem(quizHistKey(studentId), JSON.stringify(h));
