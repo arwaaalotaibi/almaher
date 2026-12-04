@@ -1392,13 +1392,27 @@ function QuizSheet({
     setRec("idle");
     setShown(true);
   };
-  const listen = () => {
-    if (playing) return stopAudio();
-    if (!q) return;
+  // 👂 اختبار سمعي: يُخفى نص الآية وتسمعها فقط كما في الاختبار. peek: أظهرت النص لهذا السؤال
+  const [ear, setEar] = useState(() => {
+    try {
+      return localStorage.getItem("almaher-quiz-ear") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [peek, setPeek] = useState(false);
+  const [earErr, setEarErr] = useState(false);
+  const pickEar = (v: boolean) => {
+    setEar(v);
+    try {
+      localStorage.setItem("almaher-quiz-ear", v ? "1" : "0");
+    } catch {}
+  };
+  /** يشغّل الآيات بصوت قارئها. تعذّر الصوت في الاختبار السمعي يُظهر النص */
+  const playList = (list: WardAyah[]) => {
     stopAudio();
+    if (!list.length) return;
     const rc = quizReciter();
-    // الآية المكررة تُسمع معها التي قبلها كما تُعرض
-    const list = [...(q.pre ? [q.pre] : []), q.ayahs[0]];
     let k = 0;
     const play = (fallback: boolean) => {
       const w = list[k];
@@ -1409,11 +1423,22 @@ function QuizSheet({
         if (k < list.length) play(false);
         else stopAudio();
       };
-      a.onerror = () => (fallback ? stopAudio() : play(true));
+      a.onerror = () => {
+        if (!fallback) return play(true);
+        stopAudio();
+        setEarErr(true);
+      };
+      // منع المتصفح التشغيل التلقائي: يبقى الزر لتضغطه
       a.play().catch(() => stopAudio());
     };
     setPlaying(true);
     play(false);
+  };
+  const listen = () => {
+    if (playing) return stopAudio();
+    if (!q) return;
+    // الآية المكررة تُسمع معها التي قبلها كما تُعرض
+    playList([...(q.pre ? [q.pre] : []), q.ayahs[0]]);
   };
   // 🔗 نوع الأسئلة: منوّع · ربط الأوجه · ربط السور
   const [qtype, setQtype] = useState<QuizType>("mix");
@@ -1501,6 +1526,8 @@ function QuizSheet({
     lastPick.current = pick;
     stopAudio();
     clearRec();
+    setPeek(false);
+    setEarErr(false);
     const mine = ++turn.current;
     setShown(false);
     setErr(false);
@@ -1530,6 +1557,8 @@ function QuizSheet({
         if (ayahs.length < 2) throw new Error("short");
         setQ({ pick, ayahs, pre });
         setBusy(false);
+        // الاختبار السمعي: تُسمع الآية فور ظهور السؤال
+        if (ear) playList([...(pre ? [pre] : []), ayahs[0]]);
       })
       .catch(() => {
         if (mine !== turn.current) return;
@@ -1709,6 +1738,20 @@ function QuizSheet({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => pickEar(!ear)}
+            className={`mt-4 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right transition ${ear ? "border-plum-600 bg-plum-50" : "border-plum-200 bg-white"}`}
+          >
+            <span className="text-xl">👂</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-kufi text-sm font-bold text-plum-800">اختبار سمعي</span>
+              <span className="block text-[11px] leading-relaxed text-silver-600">يُخفى نص الآية وتسمعينها فقط، كما تقرؤها المعلمة في الاختبار.</span>
+            </span>
+            <span className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${ear ? "justify-end bg-plum-600" : "justify-start bg-silver-400"}`}>
+              <span className="h-5 w-5 rounded-full bg-white shadow" />
+            </span>
+          </button>
           <p className="mt-4 font-kufi text-sm font-bold text-plum-800">كم سؤالاً؟</p>
           <div className="mt-2 grid grid-cols-4 gap-1.5">
             {QUIZ_COUNTS.map((n) => (
@@ -1862,6 +1905,17 @@ function QuizSheet({
                 ? `آخر سورة ${surahName(q.pick.pos.surah)}`
                 : `سورة ${surahName(q.pick.pos.surah)} · أكملي من قوله تعالى`}
           </p>
+          {ear && !shown && !peek && !earErr ? (
+            <div className="mt-2 rounded-2xl bg-cream px-4 py-5 text-center">
+              <button type="button" onClick={listen} className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full text-3xl shadow transition active:scale-95 ${playing ? "bg-plum-600 text-white" : "bg-white text-plum-700"}`} aria-label={playing ? "إيقاف" : "استمعي للآية"}>
+                {playing ? "⏹" : "🔊"}
+              </button>
+              <p className="mt-3 font-kufi text-sm font-bold text-plum-800">{playing ? "استمعي للآية…" : "اضغطي لتسمعي الآية"}</p>
+              <button type="button" onClick={() => setPeek(true)} className="mt-2 font-kufi text-xs font-bold text-silver-600 underline decoration-silver-400 underline-offset-4">
+                👁 أظهري النص
+              </button>
+            </div>
+          ) : (
           <p className="mt-2 rounded-2xl bg-cream px-4 py-4 text-center font-body text-2xl font-medium leading-[2.2] text-ink" dir="rtl">
             {q.pre && (
               <span className="text-xl text-silver-600">
@@ -1870,11 +1924,15 @@ function QuizSheet({
             )}
             {plainAyah(q.ayahs[0])} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(q.ayahs[0].ayah)}</span>
           </p>
+          )}
+          {earErr && <p className="mt-2 text-center text-xs font-bold text-amber-800">تعذّر تشغيل الصوت، فأظهرنا لكِ النص.</p>}
           {rec !== "rec" && (
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              {!(ear && !shown && !peek && !earErr) && (
               <button type="button" onClick={listen} className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 font-kufi text-xs font-bold transition ${playing ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}>
                 {playing ? "⏹ إيقاف" : "🔊 استمعي للآية"}
               </button>
+              )}
               {!shown && (
                 <button type="button" onClick={startRec} className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-1.5 font-kufi text-xs font-bold text-red-800">
                   🎙️ سجّلي تسميعكِ
