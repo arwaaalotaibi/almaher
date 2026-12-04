@@ -1210,6 +1210,8 @@ function saveQuizMem(id: string, v: QuizMem) {
   } catch {}
 }
 const QUIZ_COUNTS = [5, 10, 20, 0];
+/** ⁦…⁩ يعزل الوقت فيُقرأ «٠:٠٤» داخل النص العربي */
+const quizClock = (sec: number) => `\u2066${ar(Math.floor(sec / 60))}:${String(Math.floor(sec % 60)).padStart(2, "0").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)])}\u2069`;
 /* 📈 آخر نتائجها (على جهازها فقط) */
 type QuizHist = { d: string; ok: number; total: number; l: string };
 const quizHistKey = (id: string) => `almaher-quiz-hist-${id}`;
@@ -1301,6 +1303,95 @@ function QuizSheet({
     setPlaying(false);
   };
   useEffect(() => () => audio.current?.pause(), []);
+  // 🎙️ تسجيل تسميعها للسؤال الحالي: في الذاكرة فقط، ويُمحى مع السؤال التالي
+  const [rec, setRec] = useState<"idle" | "rec">("idle");
+  const [recSecs, setRecSecs] = useState(0);
+  const [recUrl, setRecUrl] = useState("");
+  const [recErr, setRecErr] = useState("");
+  const recM = useRef<MediaRecorder | null>(null);
+  const recStream = useRef<MediaStream | null>(null);
+  const recUrlRef = useRef("");
+  const recTurn = useRef(0);
+  const clearRec = () => {
+    recTurn.current++;
+    const m = recM.current;
+    recM.current = null;
+    if (m && m.state !== "inactive") {
+      try {
+        m.stop();
+      } catch {}
+    }
+    recStream.current?.getTracks().forEach((t) => t.stop());
+    recStream.current = null;
+    if (recUrlRef.current) URL.revokeObjectURL(recUrlRef.current);
+    recUrlRef.current = "";
+    setRecUrl("");
+    setRec("idle");
+    setRecErr("");
+  };
+  useEffect(
+    () => () => {
+      recStream.current?.getTracks().forEach((t) => t.stop());
+      if (recUrlRef.current) URL.revokeObjectURL(recUrlRef.current);
+    },
+    []
+  );
+  useEffect(() => {
+    if (rec !== "rec") return;
+    const t0 = Date.now();
+    const t = window.setInterval(() => setRecSecs((Date.now() - t0) / 1000), 250);
+    return () => window.clearInterval(t);
+  }, [rec]);
+  const startRec = async () => {
+    setRecErr("");
+    const type = typeof MediaRecorder === "undefined" ? "" : (["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "");
+    if (!navigator.mediaDevices?.getUserMedia || !type) {
+      setRecErr("جهازكِ لا يدعم التسجيل من المتصفح 😔");
+      return;
+    }
+    stopAudio();
+    if (recUrlRef.current) URL.revokeObjectURL(recUrlRef.current);
+    recUrlRef.current = "";
+    setRecUrl("");
+    const mine = ++recTurn.current;
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // انتقلت إلى سؤال آخر قبل أن يأذن الميكروفون
+      if (mine !== recTurn.current) {
+        st.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      recStream.current = st;
+      const m = new MediaRecorder(st, { mimeType: type });
+      const chunks: Blob[] = [];
+      const t0 = Date.now();
+      m.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      m.onstop = () => {
+        st.getTracks().forEach((t) => t.stop());
+        if (recStream.current === st) recStream.current = null;
+        if (mine !== recTurn.current || Date.now() - t0 < 800 || !chunks.length) return;
+        const url = URL.createObjectURL(new Blob(chunks, { type: m.mimeType || type }));
+        recUrlRef.current = url;
+        setRecUrl(url);
+      };
+      recM.current = m;
+      m.start(1000);
+      setRecSecs(0);
+      setRec("rec");
+    } catch {
+      setRecErr("اسمحي للتطبيق باستخدام الميكروفون من إعدادات الجوال 🎙️");
+    }
+  };
+  /** تُنهي التسجيل وتكشف التكملة لتسمع نفسها وتقارن */
+  const stopRec = () => {
+    const m = recM.current;
+    recM.current = null;
+    if (m && m.state !== "inactive") m.stop();
+    setRec("idle");
+    setShown(true);
+  };
   const listen = () => {
     if (playing) return stopAudio();
     if (!q) return;
@@ -1353,6 +1444,7 @@ function QuizSheet({
   const end = (items: QuizItem[]) => {
     turn.current++;
     stopAudio();
+    clearRec();
     setAsk(null);
     if (items.length) {
       onDone(items.length);
@@ -1408,6 +1500,7 @@ function QuizSheet({
   const show = (pick: QuizPick | null) => {
     lastPick.current = pick;
     stopAudio();
+    clearRec();
     const mine = ++turn.current;
     setShown(false);
     setErr(false);
@@ -1777,10 +1870,34 @@ function QuizSheet({
             )}
             {plainAyah(q.ayahs[0])} <span className="mx-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-plum-200 bg-white px-1 align-middle font-kufi text-xs font-bold text-plum-700">{ar(q.ayahs[0].ayah)}</span>
           </p>
-          <button type="button" onClick={listen} className={`mx-auto mt-2 flex items-center gap-1.5 rounded-full border px-4 py-1.5 font-kufi text-xs font-bold transition ${playing ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}>
-            {playing ? "⏹ إيقاف" : "🔊 استمعي للآية"}
-          </button>
-          {!shown ? (
+          {rec !== "rec" && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={listen} className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 font-kufi text-xs font-bold transition ${playing ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}>
+                {playing ? "⏹ إيقاف" : "🔊 استمعي للآية"}
+              </button>
+              {!shown && (
+                <button type="button" onClick={startRec} className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-1.5 font-kufi text-xs font-bold text-red-800">
+                  🎙️ سجّلي تسميعكِ
+                </button>
+              )}
+            </div>
+          )}
+          {recErr && <p className="mt-2 text-center text-xs font-bold text-red-700">{recErr}</p>}
+          {rec === "rec" ? (
+            <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-center">
+              <p className="flex items-center justify-center gap-2 font-kufi text-sm font-bold text-red-800">
+                <span className="h-3 w-3 animate-pulse rounded-full bg-red-600" />
+                جارٍ التسجيل {quizClock(recSecs)}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-red-800">اقرئي من حفظكِ بصوتكِ، وحين تنتهين اضغطي الزر.</p>
+              <button type="button" onClick={stopRec} className="mt-3 w-full rounded-xl bg-red-600 py-3 font-kufi text-base font-bold text-white active:scale-[0.98]">
+                ⏹ أنهيتُ، اكشفي وقارني
+              </button>
+              <button type="button" onClick={clearRec} className="mt-2 w-full rounded-xl py-1.5 font-kufi text-xs font-bold text-red-800">
+                إلغاء التسجيل
+              </button>
+            </div>
+          ) : !shown ? (
             <>
               <p className="mt-3 text-center text-xs leading-relaxed text-plum-700">
                 {q.pick.link === "face"
@@ -1798,6 +1915,13 @@ function QuizSheet({
             </>
           ) : (
             <>
+              {recUrl && (
+                <div className="mt-3 rounded-2xl border border-plum-200 bg-plum-50 px-3 py-3">
+                  <p className="mb-2 text-center font-kufi text-xs font-bold text-plum-800">🎧 استمعي لتسجيلكِ وقارنيه بالآيات</p>
+                  <audio controls src={recUrl} className="w-full" />
+                  <p className="mt-1.5 text-center text-[10px] font-bold text-silver-600">🔒 التسجيل في جوالكِ فقط، ويُمحى مع السؤال التالي</p>
+                </div>
+              )}
               {q.pick.link && q.pick.rev && (
                 <p className="mt-3 text-center text-xs font-bold text-emerald-800">
                   {q.pick.link === "face" ? `أول الوجه ${ar((q.pick.page ?? 0) + 1)} · سورة ${surahName(q.pick.rev.surah)}` : `أول سورة ${surahName(q.pick.rev.surah)}`}
