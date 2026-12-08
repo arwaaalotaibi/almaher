@@ -191,9 +191,9 @@ export async function setCardVoid(id: string, v: boolean): Promise<boolean> {
   return !error;
 }
 
-/** حذف بطاقة لم تُفتح */
+/** حذف بطاقة من القائمة. حذف بطاقة مفتوحة لا يمسّ عضوية صاحبتها ولا رصيدها */
 export async function deleteCard(id: string): Promise<boolean> {
-  const { error } = await supabase.from("almaher_member_cards").delete().eq("id", id).is("student_id", null);
+  const { error } = await supabase.from("almaher_member_cards").delete().eq("id", id);
   return !error;
 }
 

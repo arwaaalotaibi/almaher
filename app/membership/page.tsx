@@ -267,6 +267,18 @@ function Inner() {
                           )}
                         </span>
                       </span>
+                      {c.studentId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!confirmDanger(`حذف البطاقة ${ar(c.no)} من القائمة. عضوية ${nameOf(c.studentId)} ورصيدها لا يتأثران`)) return;
+                            void act(() => deleteCard(c.id));
+                          }}
+                          className="shrink-0 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700"
+                        >
+                          حذف
+                        </button>
+                      )}
                       {!c.studentId && (
                         <span className="flex shrink-0 gap-1.5">
                           <button
