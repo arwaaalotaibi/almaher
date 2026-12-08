@@ -60,6 +60,7 @@ import { amountLabel, PLAN_UNITS, unitOf } from "@/lib/units";
 import { facesLabel } from "@/lib/arabic";
 import { TermPlanCard } from "./term-plan-card";
 import { ExamReviewCard, ExamReviewStrip } from "./exam-review-card";
+import { Membership } from "./membership";
 import { examReviewActive, isoOf } from "@/lib/exam-review";
 
 /** شاشة الطالبة: تدخل برمزها فتُعرض أهدافها مباشرة (قراءة فقط) */
@@ -107,6 +108,7 @@ export function StudentHome() {
   const [quizFor, setQuizFor] = useState<string | null>(null); // درس الأسئلة المفتوح
   const [settingsOpen, setSettingsOpen] = useState(false); // ورقة الإعدادات ⚙️
   const [tourOpen, setTourOpen] = useState(false); // شرح البرنامج
+  const [cardCodeOpen, setCardCodeOpen] = useState(false); // 💎 عندي بطاقة عضوية
   // ⭐ لحظة النجمة: ما احتُفل به على هذا الجهاز، وتأخير بعد شاشة الترحيب، ونبضة العدّاد
   const [seenStars, setSeenStars] = useState<Set<string> | null | undefined>(undefined);
   const [starReady, setStarReady] = useState(false);
@@ -349,6 +351,24 @@ export function StudentHome() {
               </span>
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsOpen(false);
+              setCardCodeOpen(true);
+            }}
+            className="card flex items-center gap-3 rounded-2xl px-4 py-3.5 text-start transition active:scale-[0.99]"
+          >
+            <span className="text-2xl">💎</span>
+            <span>
+              <span className="block font-kufi font-bold text-plum-800">
+                عندي بطاقة عضوية
+              </span>
+              <span className="block text-xs text-silver-600">
+                أدخلي رمز بطاقة عضوية المتميزات
+              </span>
+            </span>
+          </button>
           <ThemeToggle />
           <button
             type="button"
@@ -407,6 +427,15 @@ export function StudentHome() {
           )}
         </p>
       </div>
+
+      {/* 💎 عضوية المتميزات — شريط العضوة، وتفعيل البطاقة، ولحظة الترحيب */}
+      <Membership
+        studentId={me.id}
+        name={me.name}
+        enabled={agreed && !tourOpen && hasSeenTour() && unseenStars.length === 0}
+        codeOpen={cardCodeOpen}
+        onCodeClose={() => setCardCodeOpen(false)}
+      />
 
       <PinnedNotice
         halaqaIds={myHalaqaIds}

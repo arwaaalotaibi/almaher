@@ -26,6 +26,7 @@ import {
 import { inputCls, PrimaryBtn } from "./ui";
 import { BottomNav } from "./bottom-nav";
 import { applyManifestLink, LOGIN_LINK_KEY } from "./manifest-link";
+import { peekPendingCard, stashPendingCard } from "@/lib/membership";
 
 const RoleContext = createContext<Role>("student");
 
@@ -95,6 +96,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
     let mounted = true;
     // دور الدخول من الرابط: ?admin → إدارة، ?teacher → معلّمة، غير ذلك → طالبات
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    // 💎 بطاقة عضوية: ?card=XXXXXXXXXX → تُحفظ على الجهاز وتُفعَّل بعد دخول الطالبة
+    const cardToken = params?.get("card") || null;
+    if (cardToken) {
+      stashPendingCard(cardToken);
+      params?.delete("card");
+      const rest = params?.toString();
+      window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+    }
     if (params?.has("admin")) setRole("admin");
     if (params?.has("teacher")) setRole("teacher");
     // رابط دخول مباشر للمعلّمة: ?teacher=XXXXXX → يُربط الجهاز بها فوراً
@@ -325,6 +334,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 ? "أدخلي رمز المعلّمة من الإدارة"
                 : "أدخلي رمزك الخاص من الإدارة"}
           </p>
+
+          {role === "student" && typeof window !== "undefined" && peekPendingCard() && (
+            <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-bold text-amber-900">
+              💎 معكِ بطاقة عضوية المتميزات
+              <span className="mt-0.5 block text-xs font-medium">أدخلي رمز دخولكِ فتُفعَّل البطاقة مباشرة</span>
+            </p>
+          )}
 
           <form
             onSubmit={(e) => {

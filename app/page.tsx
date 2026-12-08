@@ -130,6 +130,14 @@ export default function Home() {
           <span className="text-[11px] text-silver-600">المتميزات والإعلان</span>
         </Link>
         <Link
+          href="/membership"
+          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
+        >
+          <span className="text-2xl">💎</span>
+          <span className="font-kufi text-sm font-bold text-plum-800">عضوية المتميزات</span>
+          <span className="text-[11px] text-silver-600">البطاقات والأرصدة</span>
+        </Link>
+        <Link
           href="/books"
           className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
         >
