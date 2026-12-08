@@ -17,8 +17,9 @@ import {
 /* ================== 💎 عضوية المتميزات — جهة الطالبة ==================
    • بطاقة فُتح رابطها (?card=) تُفعَّل هنا بعد دخول الطالبة، ثم لحظة ترحيب.
    • العضوة ترى شريطاً ذهبياً برصيدها يفتح بطاقتها وحركات رصيدها.
-   • «عندي بطاقة عضوية» في الإعدادات: إدخال رمز البطاقة يدوياً (التطبيق المثبّت
-     على الآيفون منفصل عن Safari فقد يفتح الباركود متصفحاً لم تدخل فيه). */
+   • «عندي بطاقة عضوية» في الإعدادات: تصوير باركود البطاقة من داخل التطبيق أو إدخال
+     رمزها يدوياً (التطبيق المثبّت على الآيفون منفصل عن Safari، فكاميرا الجوال تفتح
+     الباركود في متصفح لم تدخل فيه الطالبة). */
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 const GOLD = "#c9a96a";
@@ -257,6 +258,7 @@ function CodeSheet({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [scan, setScan] = useState(false);
 
   const submit = async () => {
     const t = cleanToken(code);
@@ -277,9 +279,64 @@ function CodeSheet({
     setErr(CLAIM_ERR[res.status] ?? "تعذّر الاتصال، حاولي لاحقاً");
   };
 
+  const close = () => {
+    setScan(false);
+    onClose();
+  };
+
+  /** ما قرأته الكاميرا: رابط البطاقة أو رمزها */
+  const onScan = async (text: string) => {
+    setScan(false);
+    let t = "";
+    try {
+      t = new URL(text).searchParams.get("card") ?? "";
+    } catch {
+      t = text;
+    }
+    t = cleanToken(t);
+    if (t.length < 8 || t.length > 16) {
+      setErr("هذا ليس باركود بطاقة العضوية");
+      return;
+    }
+    setCode(prettyToken(t));
+    setBusy(true);
+    setErr("");
+    const res = await tryClaim(t);
+    setBusy(false);
+    if (res.status === "joined" || res.status === "gift") {
+      setCode("");
+      onClose();
+      return;
+    }
+    setErr(CLAIM_ERR[res.status] ?? "تعذّر الاتصال، حاولي لاحقاً");
+  };
+
   return (
-    <Sheet open={open} onClose={onClose} title="💎 عندي بطاقة عضوية">
-      <p className="mb-3 text-sm text-silver-600">اكتبي الرمز المطبوع تحت الباركود في بطاقتكِ</p>
+    <Sheet open={open} onClose={close} title="💎 عندي بطاقة عضوية">
+      {scan ? (
+        <CardScanner
+          onText={(t) => void onScan(t)}
+          onFail={(m) => {
+            setScan(false);
+            setErr(m);
+          }}
+          onCancel={() => setScan(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setErr("");
+            setScan(true);
+          }}
+          disabled={busy}
+          className="mb-4 flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-kufi text-base font-bold shadow-md transition active:scale-[0.98] disabled:opacity-60"
+          style={{ background: CARD_BG, color: "#f3e3c2", border: `1px solid ${GOLD}` }}
+        >
+          <span className="text-2xl">📷</span> صوّري بطاقتكِ
+        </button>
+      )}
+      <p className="mb-3 text-center text-sm text-silver-600">أو اكتبي الرمز المطبوع تحت الباركود</p>
       <input
         value={code}
         onChange={(e) => {
@@ -304,6 +361,102 @@ function CodeSheet({
         {busy ? "⏳ لحظة…" : "فعّلي البطاقة"}
       </button>
     </Sheet>
+  );
+}
+
+/** 📷 قراءة باركود البطاقة بكاميرا الجوال من داخل التطبيق (الصورة لا تغادر الجهاز) */
+function CardScanner({
+  onText,
+  onFail,
+  onCancel,
+}: {
+  onText: (text: string) => void;
+  onFail: (msg: string) => void;
+  onCancel: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cb = useRef({ onText, onFail });
+  cb.current = { onText, onFail };
+
+  useEffect(() => {
+    let alive = true;
+    let stream: MediaStream | null = null;
+    let timer = 0;
+    const stop = () => {
+      window.clearInterval(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+    };
+    (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        cb.current.onFail("الكاميرا غير متاحة هنا، اكتبي الرمز المطبوع تحت الباركود");
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+          audio: false,
+        });
+      } catch {
+        if (alive) cb.current.onFail("لم نستطع فتح الكاميرا. اسمحي بها من إعدادات الجوال، أو اكتبي الرمز");
+        return;
+      }
+      if (!alive) {
+        stop();
+        return;
+      }
+      const video = videoRef.current;
+      if (!video) {
+        stop();
+        return;
+      }
+      video.srcObject = stream;
+      try {
+        await video.play();
+      } catch {
+        /* يبدأ التشغيل مع أول لمسة */
+      }
+      const { default: jsQR } = await import("jsqr");
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      timer = window.setInterval(() => {
+        if (!alive || !ctx || video.readyState < 2 || !video.videoWidth) return;
+        // مربّع من وسط الصورة، مصغّر: أسرع وأدقّ من قراءة الإطار كاملاً
+        const side = Math.min(video.videoWidth, video.videoHeight);
+        const size = Math.min(side, 560);
+        canvas.width = size;
+        canvas.height = size;
+        ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, size, size);
+        const img = ctx.getImageData(0, 0, size, size);
+        const hit = jsQR(img.data, size, size, { inversionAttempts: "dontInvert" });
+        if (hit?.data) {
+          alive = false;
+          stop();
+          cb.current.onText(hit.data);
+        }
+      }, 180);
+    })();
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
+
+  return (
+    <div className="mb-4">
+      <div className="relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-3xl bg-black">
+        <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-6 rounded-2xl"
+          style={{ border: `3px solid ${GOLD}`, boxShadow: "0 0 0 999px rgba(0,0,0,.28)" }}
+        />
+      </div>
+      <p className="mt-3 text-center text-sm font-bold text-plum-800">وجّهي الكاميرا إلى الباركود في بطاقتكِ</p>
+      <button type="button" onClick={onCancel} className="mx-auto mt-2 block text-sm font-bold text-plum-700 underline">
+        إلغاء
+      </button>
+    </div>
   );
 }
 

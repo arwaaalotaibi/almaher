@@ -365,7 +365,7 @@ export function StudentHome() {
                 عندي بطاقة عضوية
               </span>
               <span className="block text-xs text-silver-600">
-                أدخلي رمز بطاقة عضوية المتميزات
+                صوّري باركود بطاقتكِ أو اكتبي رمزها
               </span>
             </span>
           </button>

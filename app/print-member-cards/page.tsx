@@ -240,9 +240,9 @@ export default function PrintMemberCardsPage() {
                   )}
                   <div className="code">{prettyToken(r.token)}</div>
                   <div className="hint">
-                    صوّري الباركود بكاميرا جوالكِ فتنضمّين للعضوية
+                    افتحي تطبيق الماهر ثم ⚙️ الإعدادات ثم «عندي بطاقة عضوية»
                     <br />
-                    أو من التطبيق: ⚙️ الإعدادات ثم «عندي بطاقة عضوية» واكتبي الرمز
+                    وصوّري هذا الباركود أو اكتبي الرمز، فتنضمّين للعضوية
                   </div>
                   <div className="no">{ar(r.no)}</div>
                 </div>
