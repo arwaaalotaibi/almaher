@@ -387,12 +387,11 @@ export function CardGuide({
       <div className="w-full max-w-sm">
         <div className="rounded-3xl p-5 text-center shadow-xl" style={{ background: CARD_BG, border: `1.5px solid ${GOLD}` }}>
           <p className="text-4xl">🎁</p>
-          <h1 className="mt-1 font-kufi text-2xl font-bold" style={{ color: "#f3e3c2" }}>
-            مبارك يا متميزة
+          <h1 className="mt-1 font-kufi text-xl font-bold leading-relaxed" style={{ color: "#f3e3c2" }}>
+            مبارك لكِ الانضمام إلى عضوية المتميزات
           </h1>
-          <p className="mt-1 text-sm font-bold text-white">معكِ بطاقة عضوية المتميزات</p>
-          <p className="mt-0.5 text-xs" style={{ color: "#d9c8d1" }}>
-            فعّليها بخطوات بسيطة
+          <p className="mt-1 text-xs" style={{ color: "#d9c8d1" }}>
+            فعّلي بطاقتكِ بخطوات بسيطة
           </p>
         </div>
 
