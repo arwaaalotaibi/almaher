@@ -576,8 +576,13 @@ function MemberMoment({ name, res, onDone }: { name: string; res: ClaimResult; o
           {joined ? "مبارك! 🎉" : "وصلتكِ هدية 🎁"}
         </p>
         <p className="mt-2 text-sm font-bold text-white">
-          {joined ? "صرتِ من عضوات المتميزات" : "أُضيف رصيد البطاقة إلى عضويتكِ"}
+          {joined ? "انضممتِ إلى عضوية المتميزات" : "أُضيف رصيد البطاقة إلى عضويتكِ"}
         </p>
+        {joined && (
+          <p className="mt-3 font-kufi text-base font-bold leading-relaxed" style={{ color: "#f3e3c2" }}>
+            «نحتفي بإنجازكِ، ونرافقكِ في رحلة التميّز»
+          </p>
+        )}
         <div className="mt-6 text-start">
           <MemberCardFace name={name} no={res.memberNo ?? 0} balance={res.balance ?? 0} />
         </div>
