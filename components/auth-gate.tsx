@@ -26,7 +26,8 @@ import {
 import { inputCls, PrimaryBtn } from "./ui";
 import { BottomNav } from "./bottom-nav";
 import { applyManifestLink, LOGIN_LINK_KEY } from "./manifest-link";
-import { peekPendingCard, stashPendingCard } from "@/lib/membership";
+import { clearPendingCard, peekPendingCard, stashPendingCard } from "@/lib/membership";
+import { CardGuide } from "./membership";
 
 const RoleContext = createContext<Role>("student");
 
@@ -49,6 +50,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cardGuide, setCardGuide] = useState(true); // 🧭 خطوات تفعيل بطاقة العضوية قبل شاشة الدخول
 
   const init = async (r: Role) => {
     const localBefore = getState();
@@ -318,6 +320,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
       typeof window !== "undefined" &&
       (window.matchMedia?.("(display-mode: standalone)").matches ||
         (navigator as Navigator & { standalone?: boolean }).standalone === true);
+    // 💎 صوّرت بطاقة العضوية بكاميرا الجوال ولم تدخل في هذا المتصفح: نعرض خطوات التفعيل أولاً
+    const pendingCard = role === "student" && typeof window !== "undefined" ? peekPendingCard() : null;
+    if (pendingCard && cardGuide) {
+      return (
+        <CardGuide
+          token={pendingCard}
+          onLogin={() => setCardGuide(false)}
+          onDismiss={() => {
+            clearPendingCard();
+            setCardGuide(false);
+          }}
+        />
+      );
+    }
     return (
       <main className="flex min-h-dvh items-center justify-center px-4 py-8">
         <div className="card w-full max-w-sm rounded-3xl p-6 text-center">
@@ -335,7 +351,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 : "أدخلي رمزك الخاص من الإدارة"}
           </p>
 
-          {role === "student" && typeof window !== "undefined" && peekPendingCard() && (
+          {pendingCard && (
             <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-bold text-amber-900">
               💎 معكِ بطاقة عضوية المتميزات
               <span className="mt-0.5 block text-xs font-medium">أدخلي رمز دخولكِ فتُفعَّل البطاقة مباشرة</span>

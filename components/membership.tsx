@@ -364,6 +364,78 @@ function CodeSheet({
   );
 }
 
+/** 🧭 صفحة الخطوات — تظهر حين تُصوَّر البطاقة بكاميرا الجوال العادية فيفتح الباركود
+    متصفحاً لم تدخل فيه الطالبة: تدلّها على تفعيل البطاقة من داخل التطبيق،
+    أو الدخول برمزها هنا فتُفعَّل مباشرة */
+export function CardGuide({
+  token,
+  onLogin,
+  onDismiss,
+}: {
+  token: string;
+  onLogin: () => void;
+  onDismiss: () => void;
+}) {
+  const steps = [
+    { i: "📱", t: "افتحي تطبيق الماهر", d: "من أيقونته في شاشة جوالكِ" },
+    { i: "⚙️", t: "اضغطي الإعدادات", d: "الزر الذي في أعلى الصفحة" },
+    { i: "💎", t: "اختاري «عندي بطاقة عضوية»", d: "" },
+    { i: "📷", t: "اضغطي «صوّري بطاقتكِ»", d: "ووجّهي الكاميرا إلى الباركود" },
+  ];
+  return (
+    <main className="flex min-h-dvh items-center justify-center px-4 py-8">
+      <div className="w-full max-w-sm">
+        <div className="rounded-3xl p-5 text-center shadow-xl" style={{ background: CARD_BG, border: `1.5px solid ${GOLD}` }}>
+          <p className="text-4xl">🎁</p>
+          <h1 className="mt-1 font-kufi text-2xl font-bold" style={{ color: "#f3e3c2" }}>
+            مبارك يا متميزة
+          </h1>
+          <p className="mt-1 text-sm font-bold text-white">معكِ بطاقة عضوية المتميزات</p>
+          <p className="mt-0.5 text-xs" style={{ color: "#d9c8d1" }}>
+            فعّليها بخطوات بسيطة
+          </p>
+        </div>
+
+        <div className="card mt-4 rounded-3xl p-5">
+          <h2 className="mb-3 text-center font-kufi text-base font-bold text-plum-800">فعّليها من تطبيق الماهر</h2>
+          <ol className="grid gap-2.5">
+            {steps.map((s, n) => (
+              <li key={s.t} className="flex items-center gap-3 rounded-2xl bg-cream px-3 py-2.5 text-start">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-plum-600 font-kufi text-base font-bold text-white">
+                  {ar(n + 1)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-plum-800">{s.t}</span>
+                  {s.d && <span className="block text-[11px] text-silver-600">{s.d}</span>}
+                </span>
+                <span className="text-2xl">{s.i}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 text-center text-xs text-silver-600">أو اكتبي هناك رمز بطاقتكِ</p>
+          <p
+            dir="ltr"
+            className="mt-1 rounded-xl border border-dashed border-plum-200 bg-white py-2 text-center font-kufi text-lg font-bold tracking-[0.16em] text-plum-800"
+          >
+            {prettyToken(token)}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogin}
+          className="mt-4 w-full rounded-xl bg-plum-600 py-3 font-kufi text-sm font-bold text-white transition active:scale-[0.98]"
+        >
+          أو ادخلي برمز دخولكِ هنا فتُفعَّل مباشرة
+        </button>
+        <button type="button" onClick={onDismiss} className="mx-auto mt-3 block text-xs font-bold text-silver-600 underline">
+          ليس الآن
+        </button>
+      </div>
+    </main>
+  );
+}
+
 /** 📷 قراءة باركود البطاقة بكاميرا الجوال من داخل التطبيق (الصورة لا تغادر الجهاز) */
 function CardScanner({
   onText,

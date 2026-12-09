@@ -8,62 +8,39 @@ import { cardLink, prettyToken, PRINT_MEMBER_CARDS_KEY, type PrintMemberCard } f
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 
-/** 🖨️ بطاقات عضوية المتميزات — بطاقات جاهزة بلا اسم (باركود + رمز + رصيد)،
-    أربع بطاقات في صفحة A4 مع خطوط قصّ. أول طالبة تفتح البطاقة تنضم للعضوية */
+/** 🖨️ بطاقات عضوية المتميزات — «بطاقة التميز» كاملة بتصميم الجمعية (public/tamayoz-card.jpg)
+    وعليها ظرف صغير معلّق فيه باركود العضوية ورصيدها. بطاقة بلا اسم: أول طالبة تفتح
+    الباركود تنضم للعضوية. بحجمين: ربع A4 (أربع في الورقة، بالعرض) أو نصف A4 (اثنتان). */
 export default function PrintMemberCardsPage() {
   useForceLight(); // 🖨️ الطباعة فاتحة دائماً
   const [data, setData] = useState<PrintMemberCard[] | null | undefined>(undefined);
   const [qrs, setQrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false); // جاري توليد PDF
+  const [size, setSize] = useState<"quarter" | "half">("quarter"); // حجم البطاقة
   const pagesRef = useRef<HTMLDivElement>(null);
 
-  /** توليد PDF بصفحات A4 دقيقة: كل صفحة تُصوَّر كما هي على الشاشة (٢١٠×٢٩٧ ملم)
-      وتوضع صورةً على صفحة PDF — لا يتدخّل المتصفح بهوامش أو فواصل، فلا ورقة فارغة */
+  /** توليد PDF بصفحات A4 دقيقة: كل صفحة تُصوَّر كما هي على الشاشة (٢١٠×٢٩٧ ملم) بدقة
+      عالية وتوضع صورةً على صفحة PDF — لا يتدخّل المتصفح بهوامش أو فواصل. الباركود مائل
+      مع الظرف فيُلتقط ضمن الصورة نفسها (الدقة العالية تبقيه واضحاً للكاميرا) */
   const downloadPdf = async () => {
     if (busy || !pagesRef.current) return;
     setBusy(true);
     try {
       const { jsPDF } = await import("jspdf");
-      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+      const wide = size === "quarter"; // ربع A4: الورقة بالعرض
+      const orientation = wide ? "landscape" : "portrait";
+      const [pw, ph] = wide ? [297, 210] : [210, 297];
+      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation });
       const pageEls = Array.from(pagesRef.current.querySelectorAll<HTMLElement>(".page"));
-      // QR بدقة عالية يُرسم مباشرة في PDF (لا يُلتقط ضمن صورة الصفحة حتى لا يتشوّش)
-      const hiRes: Record<string, string> = {};
-      for (const r of data ?? []) {
-        hiRes[r.token] = await QRCode.toDataURL(cardLink(r.token), {
-          errorCorrectionLevel: "M",
-          margin: 0,
-          width: 600,
-          color: { dark: "#3b2531", light: "#ffffff" },
-        });
-      }
       for (let i = 0; i < pageEls.length; i++) {
-        const page = pageEls[i];
-        const qrEls = Array.from(page.querySelectorAll<HTMLImageElement>("img.qr"));
-        // نخفي QR أثناء التقاط الصفحة (يبقى مكانه محفوظاً) ثم نضعه بدقته الكاملة
-        for (const q of qrEls) q.style.visibility = "hidden";
-        let jpg: string;
-        try {
-          jpg = await toJpeg(page, { pixelRatio: 2, quality: 0.92, cacheBust: true, backgroundColor: "#ffffff" });
-        } finally {
-          for (const q of qrEls) q.style.visibility = "";
-        }
-        if (i > 0) pdf.addPage("a4", "portrait");
-        pdf.addImage(jpg, "JPEG", 0, 0, 210, 297, undefined, "FAST");
-
-        const pr = page.getBoundingClientRect();
-        const k = 210 / pr.width; // بكسل → ملم
-        for (const q of qrEls) {
-          const code = q.dataset.code ?? "";
-          const src = hiRes[code];
-          if (!src) continue;
-          const cs = getComputedStyle(q);
-          const r = q.getBoundingClientRect();
-          const padL = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth);
-          const padT = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
-          const w = r.width - padL - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
-          const h = r.height - padT - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
-          pdf.addImage(src, "PNG", (r.left - pr.left + padL) * k, (r.top - pr.top + padT) * k, w * k, h * k, undefined, "FAST");
-        }
+        const jpg = await toJpeg(pageEls[i], {
+          pixelRatio: 3,
+          quality: 0.95,
+          cacheBust: true,
+          backgroundColor: "#ffffff",
+        });
+        if (i > 0) pdf.addPage("a4", orientation);
+        pdf.addImage(jpg, "JPEG", 0, 0, pw, ph, undefined, "FAST");
       }
       const fileName = "بطاقات-عضوية-المتميزات.pdf";
       const blob = pdf.output("blob");
@@ -94,7 +71,7 @@ export default function PrintMemberCardsPage() {
     }
   }, []);
 
-  // توليد QR لكل رمز (رابط دخول مباشر)
+  // توليد QR لكل بطاقة (رابط فتحها)
   useEffect(() => {
     if (!data) return;
     let alive = true;
@@ -104,9 +81,9 @@ export default function PrintMemberCardsPage() {
         try {
           out[r.token] = await QRCode.toDataURL(cardLink(r.token), {
             errorCorrectionLevel: "M",
-            margin: 1,
-            width: 400,
-            color: { dark: "#3b2531", light: "#ffffff" },
+            margin: 0,
+            width: 700,
+            color: { dark: "#4b4a2f", light: "#ffffff" },
           });
         } catch {
           /* بلا QR — تبقى البطاقة بالرمز فقط */
@@ -145,106 +122,93 @@ export default function PrintMemberCardsPage() {
     );
   }
 
-  // أربع بطاقات في كل صفحة A4
+  // أربع بطاقات في الورقة (ربع A4) أو اثنتان (نصف A4)
+  const per = size === "quarter" ? 4 : 2;
   const pages: PrintMemberCard[][] = [];
-  for (let i = 0; i < data.length; i += 4) pages.push(data.slice(i, i + 4));
+  for (let i = 0; i < data.length; i += per) pages.push(data.slice(i, i + per));
 
   return (
-    <main className="print-codes">
+    <main className="pmc">
+      {/* المقاسات داخل البطاقة بوحدة em = ١٪ من عرضها، فيبقى الظرف في مكانه مهما كان المقاس */}
       <style>{`
-        .print-codes{font-family:'Cairo','Amiri','Geeza Pro',sans-serif;color:#3a2a32;background:#f7f4f1;min-height:100dvh;padding-bottom:34px}
-        .print-codes .bar{position:sticky;top:0;z-index:10;display:flex;gap:10px;justify-content:space-between;align-items:center;background:#f2efec;padding:12px 14px;border-bottom:1px solid #e0d6dc}
-        .print-codes .bar button{font-family:inherit;font-size:17px;font-weight:700;border:none;border-radius:12px;padding:11px 20px;cursor:pointer}
-        .print-codes .back{background:#e8dfe4;color:#5d3f4e}
-        .print-codes .print{background:#5d3f4e;color:#fff}
-        .print-codes .bar .meta{font-size:14px;color:#5d3f4e;font-weight:700}
-        .print-codes .bar button:disabled{opacity:.6;cursor:wait}
-        .print-codes .note{max-width:210mm;margin:12px auto 0;padding:0 12px;text-align:center;font-size:13px;color:#6f5f68}
-        /* صفحة A4 صريحة: ٢١٠×٢٩٧ ملم، هوامش داخلية، وشبكة ٢×٢ ثابتة */
-        .print-codes .pages{display:flex;flex-direction:column;gap:16px;align-items:center;padding:16px 0}
-        .print-codes .page{width:210mm;height:297mm;box-sizing:border-box;padding:8mm;background:#fff;box-shadow:0 2px 12px rgba(77,51,64,.12);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
-        .print-codes .cell{border:1px dashed #c9b6c0;padding:3mm;box-sizing:border-box;min-height:0;min-width:0}
-        .print-codes .card{height:100%;box-sizing:border-box;border:2px solid #c9a96a;border-radius:16px;padding:0 5mm 4mm;display:flex;flex-direction:column;align-items:center;text-align:center;background:#fff;position:relative;overflow:hidden}
-        .print-codes .card>*{flex-shrink:0}
-        .print-codes .top{align-self:stretch;margin:0 -5mm;padding:4mm 5mm 4mm;background:linear-gradient(135deg,#3b2531 0%,#5d3f4e 55%,#7d5a6c 100%);border-bottom:2px solid #c9a96a;display:flex;flex-direction:column;align-items:center}
-        .print-codes .card img.logo{height:12mm;background:#fff;border-radius:8px;padding:1mm 2mm}
-        .print-codes .brand{font-size:10.5px;color:#e6d3dc;font-weight:700;margin-top:1.5mm}
-        .print-codes .app{font-size:21px;font-weight:800;color:#f3e3c2;margin-top:1mm;line-height:1.3}
-        .print-codes .invite{font-size:11.5px;color:#fff;font-weight:700;margin-top:0.5mm}
-        .print-codes .qr{width:40mm;height:40mm;margin-top:4mm;image-rendering:pixelated;border:1.5px solid #c9a96a;border-radius:8px;padding:1.5mm;background:#fff;box-sizing:content-box}
-        .print-codes .pts{font-size:13px;color:#5d3f4e;font-weight:700;margin-top:3mm;background:#faf3e3;border:1px solid #e6d2a4;border-radius:999px;padding:0.8mm 5mm}
-        .print-codes .pts b{font-size:17px;color:#8a6a2c}
-        .print-codes .code{font-size:19px;font-weight:800;letter-spacing:0.14em;color:#5d3f4e;direction:ltr;line-height:1.2;margin-top:2.5mm;font-family:ui-monospace,Menlo,monospace}
-        .print-codes .hint{font-size:10px;color:#6f5f68;margin-top:auto;padding-top:2mm;line-height:1.6}
-        .print-codes .no{position:absolute;bottom:2mm;left:3.5mm;font-size:9px;color:#b7a7af;font-weight:700}
-        @media print{
-          @page{size:A4 portrait;margin:10mm}
-          html,body{background:#fff !important;margin:0;padding:0;height:auto}
-          .print-codes{background:#fff;padding:0;min-height:0}
-          .print-codes .bar,.print-codes .note{display:none}
-          .print-codes .pages{display:block;padding:0;gap:0}
-          /* الصفحة بعرض المساحة المتاحة (لا ٢١٠ ملم ثابتة) وارتفاع ٢٥٦ ملم:
-             يتّسع لأي هوامش يفرضها المتصفح (كروم أو سفاري أو الجوال) فلا تفيض ورقة فارغة */
-          .print-codes .page{width:100%;height:auto;padding:0;grid-template-rows:128mm 128mm;box-shadow:none;margin:0;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-          .print-codes .page + .page{break-before:page;page-break-before:always}
-          .print-codes .cell{padding:2mm}
-          .print-codes .card{padding:0 4mm 3mm}
-          .print-codes .top{margin:0 -4mm;padding:3mm 4mm}
-          .print-codes .card img.logo{height:10mm}
-          .print-codes .app{font-size:19px}
-          .print-codes .qr{width:34mm;height:34mm;margin-top:3mm}
-          .print-codes .pts{margin-top:2mm}
-          .print-codes .code{font-size:17px;margin-top:2mm}
-          .print-codes .hint{padding-top:1.5mm}
-        }
+        .pmc{font-family:'Cairo','Amiri','Geeza Pro',sans-serif;color:#3a2a32;background:#f7f4f1;min-height:100dvh;padding-bottom:34px}
+        .pmc .bar{position:sticky;top:0;z-index:10;display:flex;gap:10px;justify-content:space-between;align-items:center;background:#f2efec;padding:12px 14px;border-bottom:1px solid #e0d6dc}
+        .pmc .bar button{font-family:inherit;font-size:17px;font-weight:700;border:none;border-radius:12px;padding:11px 20px;cursor:pointer}
+        .pmc .back{background:#e8dfe4;color:#5d3f4e}
+        .pmc .print{background:#5d3f4e;color:#fff}
+        .pmc .bar .meta{font-size:14px;color:#5d3f4e;font-weight:700}
+        .pmc .bar button:disabled{opacity:.6;cursor:wait}
+        .pmc .note{max-width:210mm;margin:12px auto 0;padding:0 12px;text-align:center;font-size:13px;color:#6f5f68}
+        .pmc .pages{display:flex;flex-direction:column;gap:16px;align-items:center;padding:16px 0}
+        .pmc .page{width:210mm;height:297mm;box-sizing:border-box;padding:6mm 8mm;background:#fff;box-shadow:0 2px 12px rgba(77,51,64,.12);display:flex;flex-direction:column;justify-content:space-around;align-items:center}
+        .pmc .page.quarter{width:297mm;height:210mm;padding:4mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;place-items:center}
+        .pmc .page.quarter .card{width:139mm;height:98.6mm;font-size:1.39mm}
+        .pmc .sizes{display:flex;gap:8px;justify-content:center;margin-top:12px}
+        .pmc .sizes button{font-family:inherit;font-size:14px;font-weight:700;border:1.5px solid #d9c8d1;border-radius:999px;padding:7px 18px;cursor:pointer;background:#fff;color:#5d3f4e}
+        .pmc .sizes button.on{background:#5d3f4e;color:#fff;border-color:#5d3f4e}
+        .pmc .cell{border:1px dashed #b9b78f;padding:1.5mm}
+        .pmc .card{position:relative;width:190mm;height:134.8mm;font-size:1.9mm;overflow:hidden;background:#f7f3ec;color:#4b4a2f;direction:rtl}
+        .pmc .card>img.bg{position:absolute;inset:0;width:100%;height:100%;display:block}
+        .pmc .string{position:absolute;left:27.4em;top:53.8em;width:20.5em;height:.22em;background:#5c5b3c;transform:rotate(28deg);transform-origin:left center}
+        .pmc .env{position:absolute;left:6.4em;top:31.5em;width:22.6em;height:34.2em;background:#a8a56e;border-radius:1.3em;overflow:hidden;transform:rotate(-6deg);box-shadow:0 1em 2.4em rgba(60,60,30,.38);text-align:center}
+        .pmc .flap{position:absolute;left:0;right:0;top:0;height:9.5em;background:#5c5b3c;clip-path:polygon(0 0,100% 0,50% 100%)}
+        .pmc .hole{position:absolute;top:1em;left:50%;margin-left:-.8em;width:1.6em;height:1.6em;border-radius:50%;background:#ece7e2;border:.25em solid #f7f3ec;box-sizing:border-box}
+        .pmc .gift{position:absolute;left:0;right:0;top:3.2em;font-size:1.5em;font-weight:800;color:#f7f3ec;line-height:1.2}
+        .pmc .in{position:absolute;left:1.8em;right:1.8em;top:10em;background:#f7f3ec;border-radius:1em;padding:1em 1em .7em;display:flex;flex-direction:column;align-items:center}
+        .pmc .qr{width:100%;aspect-ratio:1;display:block;background:#fff;border-radius:.5em;image-rendering:pixelated}
+        .pmc .pts{font-size:1.3em;color:#f7f3ec;font-weight:700;margin-top:.55em;background:#5c5b3c;border-radius:999px;padding:.05em 1.3em;line-height:1.5}
+        .pmc .code{font-size:.95em;font-weight:800;letter-spacing:.1em;color:#6b6a45;direction:ltr;line-height:1.2;margin-top:.45em;font-family:ui-monospace,Menlo,monospace}
+        .pmc .no{position:absolute;bottom:.4em;left:.9em;font-size:.8em;color:#f7f3ec;font-weight:700}
       `}</style>
 
       <div className="bar">
         <button type="button" className="back" onClick={back}>
           → رجوع
         </button>
-        <span className="meta">
-          عدد البطاقات {ar(data.length)}
-        </span>
+        <span className="meta">عدد البطاقات {ar(data.length)}</span>
         <button type="button" className="print" onClick={downloadPdf} disabled={busy}>
           {busy ? "⏳ جاري التجهيز…" : "⬇️ تنزيل PDF"}
         </button>
       </div>
+      <div className="sizes">
+        <button type="button" className={size === "quarter" ? "on" : ""} onClick={() => setSize("quarter")}>
+          ربع A4، أربع في الورقة
+        </button>
+        <button type="button" className={size === "half" ? "on" : ""} onClick={() => setSize("half")}>
+          نصف A4، اثنتان في الورقة
+        </button>
+      </div>
       <p className="note">
-        نزّلي الملف ثم اطبعيه من أي جهاز: صفحات A4 مضبوطة، أربع بطاقات في كل صفحة.
+        نزّلي الملف ثم اطبعيه على ورق A4 مقوّى، وعلى كل بطاقة ظرف صغير فيه باركود مختلف. قصّيها على
+        الخطوط المنقّطة.
+        {size === "quarter" ? " هذا الحجم يُطبع والورقة بالعرض." : ""}
       </p>
 
       <div className="pages" ref={pagesRef}>
         {pages.map((group, pi) => (
-          <div key={pi} className="page">
+          <div key={pi} className={`page ${size}`}>
             {group.map((r) => (
               <div key={r.token} className="cell">
                 <div className="card">
-                  <div className="top">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className="logo" src="/logo.png" alt="" />
-                    <div className="brand">جمعية الماهر بالقرآن وعلومه</div>
-                    <div className="app">💎 عضوية المتميزات</div>
-                    <div className="invite">بطاقة دعوة خاصة لكِ</div>
-                  </div>
-                  {qrs[r.token] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img className="qr" src={qrs[r.token]} alt="" data-code={r.token} />
-                  ) : (
-                    <span className="qr" />
-                  )}
-                  {r.points > 0 && (
-                    <div className="pts">
-                      رصيد البطاقة <b>{ar(r.points)}</b> نقطة
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className="bg" src="/tamayoz-card.jpg" alt="" />
+                  <span className="string" />
+                  <div className="env">
+                    <span className="flap" />
+                    <span className="hole" />
+                    <div className="gift">هديتكِ</div>
+                    <div className="in">
+                      {qrs[r.token] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className="qr" src={qrs[r.token]} alt="" />
+                      ) : (
+                        <span className="qr" />
+                      )}
+                      {r.points > 0 && <div className="pts">{ar(r.points)} نقطة</div>}
+                      <div className="code">{prettyToken(r.token)}</div>
                     </div>
-                  )}
-                  <div className="code">{prettyToken(r.token)}</div>
-                  <div className="hint">
-                    افتحي تطبيق الماهر ثم ⚙️ الإعدادات ثم «عندي بطاقة عضوية»
-                    <br />
-                    وصوّري هذا الباركود أو اكتبي الرمز، فتنضمّين للعضوية
+                    <div className="no">{ar(r.no)}</div>
                   </div>
-                  <div className="no">{ar(r.no)}</div>
                 </div>
               </div>
             ))}
