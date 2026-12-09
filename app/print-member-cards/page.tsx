@@ -3,10 +3,47 @@
 import { useForceLight } from "@/components/theme-toggle";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { toJpeg } from "html-to-image";
+import { toCanvas } from "html-to-image";
 import { cardLink, prettyToken, PRINT_MEMBER_CARDS_KEY, type PrintMemberCard } from "@/lib/membership";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
+
+/** تصوير صفحة واحدة إلى canvas. بعض المتصفحات (سفاري) تُسقط الصور المضمَّنة في أول
+    التقاط فيخرج مكان الباركود فارغاً، لذا: التقاطان تمهيديان خفيفان ثم الالتقاط الفعلي،
+    ثم يُرسم كل باركود مباشرة فوق مكانه (بميل الظرف نفسه) فلا يعتمد على الالتقاط أبداً. */
+async function capturePage(pageEl: HTMLElement): Promise<HTMLCanvasElement> {
+  const opts = { cacheBust: true, backgroundColor: "#ffffff" };
+  for (let k = 0; k < 2; k++) await toCanvas(pageEl, { ...opts, pixelRatio: 1 });
+  const canvas = await toCanvas(pageEl, { ...opts, pixelRatio: 3 });
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const pr = pageEl.getBoundingClientRect();
+  const scale = canvas.width / pr.width;
+  ctx.imageSmoothingEnabled = false;
+  for (const el of Array.from(pageEl.querySelectorAll<HTMLImageElement>("img.qr"))) {
+    const env = el.closest<HTMLElement>(".env");
+    if (!env || !el.src) continue;
+    // زاوية ميل الظرف من مصفوفة التحويل الفعلية
+    const m = new DOMMatrixReadOnly(getComputedStyle(env).transform);
+    const angle = Math.atan2(m.b, m.a);
+    const r = el.getBoundingClientRect(); // مركز الصندوق المحيط = مركز الباركود المائل
+    const cx = (r.left + r.width / 2 - pr.left) * scale;
+    const cy = (r.top + r.height / 2 - pr.top) * scale;
+    const w = el.offsetWidth * scale;
+    const h = el.offsetHeight * scale;
+    const img = new Image();
+    img.src = el.src;
+    await img.decode();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  return canvas;
+}
 
 /** 🖨️ بطاقات عضوية المتميزات — «بطاقة التميز» كاملة بتصميم الجمعية (public/tamayoz-card.jpg)
     وعليها ظرف صغير معلّق فيه باركود العضوية ورصيدها. بطاقة بلا اسم: أول طالبة تفتح
@@ -33,12 +70,7 @@ export default function PrintMemberCardsPage() {
       const pdf = new jsPDF({ unit: "mm", format: "a4", orientation });
       const pageEls = Array.from(pagesRef.current.querySelectorAll<HTMLElement>(".page"));
       for (let i = 0; i < pageEls.length; i++) {
-        const jpg = await toJpeg(pageEls[i], {
-          pixelRatio: 3,
-          quality: 0.95,
-          cacheBust: true,
-          backgroundColor: "#ffffff",
-        });
+        const jpg = (await capturePage(pageEls[i])).toDataURL("image/jpeg", 0.95);
         if (i > 0) pdf.addPage("a4", orientation);
         pdf.addImage(jpg, "JPEG", 0, 0, pw, ph, undefined, "FAST");
       }
