@@ -156,7 +156,6 @@ export default function PrintMemberCardsPage() {
         .pmc .gift{position:absolute;left:0;right:0;top:3.2em;font-size:1.5em;font-weight:800;color:#f7f3ec;line-height:1.2}
         .pmc .in{position:absolute;left:1.8em;right:1.8em;top:10em;background:#f7f3ec;border-radius:1em;padding:1em 1em .7em;display:flex;flex-direction:column;align-items:center}
         .pmc .qr{width:100%;aspect-ratio:1;display:block;background:#fff;border-radius:.5em;image-rendering:pixelated}
-        .pmc .pts{font-size:1.3em;color:#f7f3ec;font-weight:700;margin-top:.55em;background:#5c5b3c;border-radius:999px;padding:.05em 1.3em;line-height:1.5}
         .pmc .code{font-size:.95em;font-weight:800;letter-spacing:.1em;color:#6b6a45;direction:ltr;line-height:1.2;margin-top:.45em;font-family:ui-monospace,Menlo,monospace}
         .pmc .no{position:absolute;bottom:.4em;left:.9em;font-size:.8em;color:#f7f3ec;font-weight:700}
       `}</style>
@@ -204,7 +203,6 @@ export default function PrintMemberCardsPage() {
                       ) : (
                         <span className="qr" />
                       )}
-                      {r.points > 0 && <div className="pts">{ar(r.points)} نقطة</div>}
                       <div className="code">{prettyToken(r.token)}</div>
                     </div>
                     <div className="no">{ar(r.no)}</div>
