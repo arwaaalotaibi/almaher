@@ -1233,6 +1233,51 @@ function quizReciter(): ReciterId {
 }
 type QuizRes = "ok" | "mid" | "no";
 type QuizItem = { pick: QuizPick; res: QuizRes };
+/* 💾 الاختبار الجاري: يُحفظ على جهازها بعد كل سؤال، فإن انقطع (خرجت من التطبيق أو أُغلقت النافذة)
+   أكملته من حيث وقفت. يُمحى بانتهاء الاختبار أو بيوم جديد. لا يُكتب في أي سجل */
+type QuizRun = {
+  d: string;
+  m: string;
+  kind: "all" | "juz" | "surah" | "pages" | "notes";
+  qtype: QuizType;
+  count: number;
+  juz: number;
+  surah: number;
+  p1: number;
+  p2: number;
+  log: QuizItem[];
+  cur: QuizPick | null; // السؤال المعروض الذي لم تُجبه بعد
+  queue: QuizPick[] | null; // إعادة الأخطاء: ما بقي منها
+  noteSeen: string[];
+};
+const quizRunKey = (id: string) => `almaher-quiz-run-${id}`;
+const okPick = (x: unknown): x is QuizPick => {
+  const v = x as QuizPick | null;
+  return !!v && !!v.pos && Number.isFinite(v.pos.surah) && Number.isFinite(v.pos.ayah) && Number.isFinite(v.until);
+};
+function loadQuizRun(id: string, today: string, mode: string): QuizRun | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(quizRunKey(id)) || "null") as QuizRun | null;
+    if (
+      v &&
+      v.d === today &&
+      v.m === mode &&
+      Array.isArray(v.log) &&
+      v.log.every((x) => x && okPick(x.pick) && (x.res === "ok" || x.res === "mid" || x.res === "no")) &&
+      (v.cur === null || okPick(v.cur)) &&
+      (v.queue === null || (Array.isArray(v.queue) && v.queue.every(okPick))) &&
+      Array.isArray(v.noteSeen) &&
+      (v.cur !== null || v.log.length > 0)
+    )
+      return v;
+  } catch {}
+  return null;
+}
+function clearQuizRun(id: string) {
+  try {
+    localStorage.removeItem(quizRunKey(id));
+  } catch {}
+}
 /** موضع السؤال كما يُكتب في النتيجة */
 function quizSpot(p: QuizPick): string {
   if (p.link === "face" && p.rev) return `أول الوجه ${ar((p.page ?? 0) + 1)} · ${surahName(p.rev.surah)} ${ar(p.rev.ayah)}`;
@@ -1287,6 +1332,9 @@ function QuizSheet({
   const queue = useRef<QuizPick[] | null>(null);
   const [redo, setRedo] = useState(false);
   const lastPick = useRef<QuizPick | null>(null);
+  // 💾 الاختبار الجاري المحفوظ على جهازها (إن انقطع أكملته)
+  const logRef = useRef<QuizItem[]>([]);
+  const [resume, setResume] = useState<QuizRun | null>(null);
   // ✅ أكملت موضعاً من دفترها صحيحاً: نسألها أتشيله من أخطائها
   const [ask, setAsk] = useState<{ note: string; next: QuizItem[] } | null>(null);
   const [hist, setHist] = useState<QuizHist[]>(() => loadQuizHist(studentId));
@@ -1466,7 +1514,15 @@ function QuizSheet({
   const typeLabel = QUIZ_TYPES.find((o) => o.k === qtype)?.l ?? "";
   const runLabel = redo ? "إعادة الأخطاء" : kind === "notes" ? "مواضع أخطائي" : qtype === "mix" ? onlyLabel : `${onlyLabel} · ${typeLabel}`;
   /** ينهي الاختبار بنتيجته ويحفظها في «آخر نتائجكِ» */
+  /** يحفظ الاختبار الجاري: إجاباتها والسؤال المعروض واختيارها */
+  const persist = (cur: QuizPick | null) => {
+    const run: QuizRun = { d: today, m: R.mode, kind, qtype, count, juz: J, surah: SU, p1: P1, p2: P2, log: logRef.current, cur, queue: queue.current ? [...queue.current] : null, noteSeen: [...noteSeen.current] };
+    try {
+      localStorage.setItem(quizRunKey(studentId), JSON.stringify(run));
+    } catch {}
+  };
   const end = (items: QuizItem[]) => {
+    clearQuizRun(studentId);
     turn.current++;
     stopAudio();
     clearRec();
@@ -1532,10 +1588,12 @@ function QuizSheet({
     setShown(false);
     setErr(false);
     if (!pick) {
+      clearQuizRun(studentId);
       setQ(null);
       setBusy(false);
       return;
     }
+    persist(pick);
     setBusy(true);
     // سؤال الربط: الآية المعروضة ثم أول آيات ما بعدها (قد تكون في سورة أخرى)
     const rev = pick.rev;
@@ -1567,6 +1625,8 @@ function QuizSheet({
       });
   };
   const begin = () => {
+    clearQuizRun(studentId);
+    logRef.current = [];
     setLog([]);
     setSpent(false);
     setCopied(false);
@@ -1588,6 +1648,36 @@ function QuizSheet({
     begin();
   };
 
+  /** ⏯️ تكمل اختباراً انقطع: نعيد اختيارها وإجاباتها ثم نعرض سؤالها بعد أن تثبت القيم */
+  const saved = stage === "pick" ? loadQuizRun(studentId, today, R.mode) : null;
+  const continueRun = (v: QuizRun) => {
+    setKind(v.kind);
+    setQtype(v.qtype);
+    setCount(v.count);
+    setJuz(v.juz);
+    setSurah(v.surah);
+    setP1(v.p1);
+    setP2(v.p2);
+    queue.current = v.queue ? [...v.queue] : null;
+    setRedo(!!v.queue);
+    noteSeen.current = [...v.noteSeen];
+    logRef.current = v.log;
+    setLog(v.log);
+    setSpent(false);
+    setCopied(false);
+    setManual(false);
+    setAsk(null);
+    setAgain(false);
+    setStage("run");
+    setResume(v);
+  };
+  useEffect(() => {
+    if (!resume) return;
+    setResume(null);
+    if (resume.cur) show(resume.cur);
+    else advance(resume.log);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resume]);
   const advance = (items: QuizItem[]) => {
     if (!queue.current && count > 0 && items.length >= count) end(items);
     else load(items);
@@ -1595,7 +1685,9 @@ function QuizSheet({
   const answer = (res: QuizRes) => {
     if (!q) return;
     const items = [...log, { pick: q.pick, res }];
+    logRef.current = items;
     setLog(items);
+    persist(null);
     onResult(q.pick, res);
     stopAudio();
     // موضع من دفترها أكملته صحيحاً: نسألها قبل الانتقال
@@ -1645,6 +1737,18 @@ function QuizSheet({
     <Sheet open onClose={onClose} title="🎲 اختبري نفسكِ">
       {stage === "pick" ? (
         <div>
+          {saved && (
+            <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+              <p className="font-kufi text-sm font-bold text-emerald-800">⏯️ لديكِ اختبار لم يكتمل</p>
+              <p className="mt-1 text-xs font-bold text-plum-700">
+                {saved.log.length > 0 ? `أجبتِ ${ar(saved.log.length)}${!saved.queue && saved.count > 0 ? ` من ${ar(saved.count)}` : ""}، والصحيح ${ar(saved.log.filter((x) => x.res === "ok").length)}` : "توقفتِ عند السؤال الأول"}
+              </p>
+              <button type="button" onClick={() => continueRun(saved)} className="mt-3 w-full rounded-xl bg-emerald-600 py-3 font-kufi text-sm font-bold text-white active:scale-[0.98]">
+                أكملي اختباركِ
+              </button>
+              <p className="mt-2 text-center text-[11px] text-silver-600">أو ابدئي اختباراً جديداً من الأسفل</p>
+            </div>
+          )}
           <p className="font-kufi text-sm font-bold text-plum-800">من أين تختبرين نفسكِ؟</p>
           <div className="mt-2 grid grid-cols-5 gap-1">
             {(
