@@ -61,7 +61,6 @@ import { facesLabel } from "@/lib/arabic";
 import { TermPlanCard } from "./term-plan-card";
 import { ExamReviewCard, ExamReviewStrip } from "./exam-review-card";
 import { Membership } from "./membership";
-import { examReviewActive, isoOf } from "@/lib/exam-review";
 
 /** شاشة الطالبة: تدخل برمزها فتُعرض أهدافها مباشرة (قراءة فقط) */
 // تبويبات صفحة الطالبة
@@ -79,7 +78,7 @@ const QURAN_SECTIONS = [
   { key: "plan", icon: "📅", label: "خطتي" },
   { key: "listen", icon: "🎧", label: "مسمّعي" },
   { key: "journey", icon: "🧭", label: "رحلتي" },
-  // 🏁 يظهر قبيل الاختبار فقط ويختفي بعده
+  // 🏁 مراجعة المحفوظ: دائمة، والاختبار القريب يضيف عدّاداً واقتراح جدول
   { key: "review", icon: "🏁", label: "مراجعتي" },
 ] as const;
 type QuranSec = (typeof QURAN_SECTIONS)[number]["key"];
@@ -226,8 +225,8 @@ export function StudentHome() {
   }
   const schedule = halaqa ? buildSchedule(halaqa, me.plan) : null;
   const prog = computeProgress(me, recitations, halaqa);
-  // 🏁 وقت مراجعة الاختبار (قبله بـ٤٥ يوماً إلى يومه)
-  const reviewOn = examReviewActive(halaqa?.examDate, isoOf(new Date()));
+  // 🏁 «مراجعتي» قسم دائم طوال السنة (لا يتوقف على تاريخ الاختبار)
+  const reviewOn = true;
   const myRecs = recitations.filter((r) => r.studentId === me.id);
   const logFor = (d: Date) =>
     recitations.find((r) => r.studentId === me.id && r.date === dateKey(d));

@@ -52,7 +52,7 @@ export interface Interval {
 }
 export interface ReviewState {
   v: 1;
-  exam: string; // تاريخ الاختبار الذي بُنيت عليه (يتغيّر = فصل جديد = بداية جديدة)
+  exam: string; // تاريخ الاختبار الذي رُتّب عليه الجدول (المراجعة دائمة: اختبار جديد لا يمحو ما رُوجع)
   u: number; // آخر تعديل (ms) — لاختيار الأحدث بين الجهاز والخادم
   started?: boolean;
   scope?: ReviewScope; // غير محدَّد = المقترح تلقائياً
@@ -72,6 +72,8 @@ export interface ReviewState {
   rev?: boolean;
   /** 📅 تاريخ تريد أن تنتهي فيه من مراجعتها (yyyy-mm-dd) — تختاره هي، ويغلب يوم الاختبار ما لم يمضِ */
   end?: string;
+  /** اختبار عُرض عليها أن ترتّب مراجعتها عليه فأجّلت (تاريخه) — فلا يُكرَّر العرض */
+  examNo?: string;
   /** 👆 «أرتّب بنفسي»: مدَيات على المسار (بفهرسَي البداية والنهاية) بالترتيب الذي اختارته؛
       تُراجَع أولاً بهذا الترتيب، وما عداها بعدها بالترتيب المعتاد */
   prio?: [number, number][];
@@ -581,19 +583,22 @@ export function dateLabel(iso: string): string {
 
 /** تظهر مراجعة الاختبار قبله بهذه المدة على الأكثر، وتختفي بعده */
 export const SHOW_DAYS_BEFORE = 45;
-/** هل قسم المراجعة ظاهر؟ من قبل الاختبار بـ٤٥ يوماً، ويبقى مفتوحاً بعده (إلى أن يُحدَّد اختبار جديد) */
-export function examReviewActive(exam: string | undefined, today: string): boolean {
+/** هل الاختبار قريب؟ (من قبله بـ٤٥ يوماً إلى يومه) — المراجعة نفسها دائمة لا تتوقف عليه */
+export function examNear(exam: string | undefined, today: string): boolean {
   if (!exam || !today) return false;
-  return daysBetween(today, exam) <= SHOW_DAYS_BEFORE;
+  const left = daysBetween(today, exam);
+  return left >= 0 && left <= SHOW_DAYS_BEFORE;
 }
 /** أقصى مدى لموعد تختاره الطالبة (أيام من اليوم) */
 export const MAX_END_DAYS = 59;
 /** الموعد الذي يُرتَّب عليه الجدول، كيوم الاختبار: آخر يوم مراجعة قبله بيوم.
-    موعدها الذي اختارته إن لم يمضِ (own)، وإلا يوم الاختبار إن لم يمضِ، وإلا null = مراجعة مفتوحة بلا موعد */
-export function reviewDue(st: Pick<ReviewState, "end"> | null | undefined, exam: string, today: string): { due: string; own: boolean } | null {
+    موعدها الذي اختارته إن لم يمضِ (own)، وإلا يوم الاختبار إن رتّبت مراجعتها عليه (st.exam) ولم يمضِ،
+    وإلا null = مراجعة مفتوحة بلا موعد */
+export function reviewDue(st: Pick<ReviewState, "end" | "exam"> | null | undefined, exam: string, today: string): { due: string; own: boolean } | null {
   const e = st?.end;
   if (typeof e === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e) && daysBetween(today, e) >= 0) return { due: addDays(e, 1), own: true };
-  if (exam && daysBetween(today, exam) >= 0) return { due: exam, own: false };
+  // الاختبار يُرتَّب عليه حين يقترب فقط (٤٥ يوماً)؛ البعيد لا يصنع جدولاً
+  if (exam && st?.exam === exam && examNear(exam, today)) return { due: exam, own: false };
   return null;
 }
 

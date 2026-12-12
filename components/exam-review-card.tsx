@@ -12,7 +12,6 @@ import {
   NOTE_TYPES,
   addNote,
   agoLabel,
-  SHOW_DAYS_BEFORE,
   autoScope,
   customFaces,
   customRanges,
@@ -23,7 +22,7 @@ import {
   daysBetween,
   downgrade,
   emptyReview,
-  examReviewActive,
+  examNear,
   reviewDue,
   addDays,
   MAX_END_DAYS,
@@ -133,16 +132,18 @@ export function ExamReviewStrip({
   const [review, setReview] = useState<ReviewState | null>(null);
   useEffect(() => {
     setToday(isoOf(new Date()));
-    const v = sane(readLocal(studentId));
-    setReview(v && v.exam === exam ? v : null);
+    setReview(sane(readLocal(studentId)) ?? emptyReview(exam));
   }, [studentId, exam]);
-  if (!examReviewActive(exam, today)) return null;
-  // الموعد: ما اختارته، وإلا يوم الاختبار، وإلا مراجعة مفتوحة بلا موعد
+  if (!today || !review) return null;
+  // الموعد: ما اختارته، وإلا يوم الاختبار إن رتّبت عليه، وإلا مراجعة مفتوحة بلا موعد
   const due = reviewDue(review, exam, today);
+  const near = examNear(exam, today);
+  // السطر يظهر لمن عندها جدول أو اختبار قريب فقط (والقسم نفسه دائم في تبويبه)
+  if (!due && !near) return null;
   const left = due ? daysBetween(today, due.due) : -1;
-  let line = due ? "رتّبي مراجعتكِ للاختبار" : "رتّبي مراجعتكِ";
-  if (due && !due.own && left === 0) line = "اليوم اختباركِ، وفّقكِ الله";
-  else if (review?.started) {
+  let line = due ? "رتّبي مراجعتكِ" : `اختباركِ بعد ${dayText(daysBetween(today, exam))}، رتّبي مراجعتكِ عليه`;
+  if (exam === today) line = "اليوم اختباركِ، وفّقكِ الله";
+  else if (due && review.started) {
     const R = resolve({ ...review, exam: due?.due ?? addDays(today, 1) }, autoScope(prog.desc, prog.nextHifzFrom, prog.hasData), today);
     const goal = due ? R.goalF(today) : 0;
     const doneF = todayFaces(review, today);
@@ -162,7 +163,7 @@ export function ExamReviewStrip({
       className="card mb-4 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-right transition active:scale-[0.99]"
     >
       <span className="min-w-0">
-        <span className="block font-kufi text-sm font-bold text-plum-800">🏁 مراجعة الاختبار{left > 0 ? ` · باقي ${dayText(left)}` : ""}</span>
+        <span className="block font-kufi text-sm font-bold text-plum-800">🏁 مراجعتي{left > 0 ? ` · باقي ${dayText(left)}` : ""}</span>
         <span className="mt-0.5 block text-xs font-bold text-plum-700">{line}</span>
       </span>
       <span className="shrink-0 rounded-full bg-plum-600 px-3 py-1.5 font-kufi text-xs font-bold text-white">افتحي</span>
@@ -206,11 +207,11 @@ export function ExamReviewCard({
     setToday(isoOf(new Date()));
   }, []);
 
-  // التحميل: الجهاز أولاً (فوري) ثم الخادم — والأحدث يغلب. تاريخ اختبار مختلف = بداية جديدة
+  // التحميل: الجهاز أولاً (فوري) ثم الخادم — والأحدث يغلب. المراجعة دائمة: اختبار جديد لا يمحو ما رُوجع
   useEffect(() => {
-    if (!exam || !studentId) return;
+    if (!studentId) return;
     let alive = true;
-    const fit = (v: ReviewState | null) => (v && v.exam === exam ? v : null);
+    const fit = (v: ReviewState | null) => v;
     const local = fit(sane(readLocal(studentId)));
     setReview(local ?? emptyReview(exam));
     loadStudentBlob<ReviewState>(studentId, BLOB_KEY).then((remote) => {
@@ -264,8 +265,7 @@ export function ExamReviewCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allDone]);
 
-  if (!exam || !today || !review || !R) return null;
-  if (daysBetween(today, exam) > SHOW_DAYS_BEFORE) return null;
+  if (!today || !review || !R) return null;
   /* 📅 الموعد: ما اختارته الطالبة إن لم يمضِ، وإلا يوم الاختبار إن لم يمضِ. بعد الاختبار وبلا موعد:
      المراجعة و«اختبري نفسكِ» مفتوحتان بلا جدول، إلى أن تحدّد تاريخاً تنتهي فيه */
   const dueInfo = reviewDue(review, exam, today);
@@ -273,10 +273,36 @@ export function ExamReviewCard({
   const D = dueInfo?.due ?? addDays(today, 1);
   const left = dueInfo ? daysBetween(today, dueInfo.due) : 0;
   /* يوم الاختبار: المراجعة و«اختبري نفسكِ» تبقيان متاحتين إلى آخر اليوم، ومعهما دعاء التوفيق */
-  const examDay = !!dueInfo && !dueInfo.own && left === 0;
+  const examDay = !!exam && exam === today;
+  /* 🏁 اختبار قريب لم تُرتَّب مراجعتها عليه بعد (كان لها مراجعة سابقة): نعرض عليها ترتيبها عليه */
+  const offerExam = examNear(exam, today) && !examDay && review.exam !== exam && review.examNo !== exam;
+  const takeExam = () => {
+    const base = { ...review, exam, end: undefined, examNo: undefined, fdates: undefined };
+    const a = resolve(base, auto, today).autoF;
+    save({ ...base, fdates: review.started ? Object.fromEntries(reviewDates(today, exam).map((iso) => [iso, a])) : undefined });
+  };
+  const offerBox = offerExam ? (
+    <div className="card mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-center">
+      <p className="font-kufi text-sm font-bold text-amber-800">🏁 اختباركِ بعد {dayText(daysBetween(today, exam))}</p>
+      <p className="mt-1 text-xs leading-relaxed text-plum-700">هل نرتّب مراجعتكِ عليه؟ يُقسَّم ما بقي من مقرركِ على الأيام إلى ما قبل الاختبار، ويبقى ما راجعتِه كما هو.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={takeExam} className="rounded-xl bg-plum-600 py-2.5 font-kufi text-sm font-bold text-white active:scale-95">
+          نعم، رتّبيها عليه
+        </button>
+        <button type="button" onClick={() => save({ ...review, examNo: exam })} className="rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 active:scale-95">
+          ليس الآن
+        </button>
+      </div>
+    </div>
+  ) : null;
+  /* 🔄 مراجعة جديدة: يُمحى ما رُوجع لتبدأ مقررها من أوله، ويبقى دفتر أخطائها وترتيبها */
+  const restart = () => {
+    if (!window.confirm("تبدئين مراجعة مقرركِ من جديد؟ يُمحى ما علّمتِه مُراجَعاً، ويبقى دفتر أخطائكِ وترتيبكِ.")) return;
+    save({ ...review, done: [], prio: [], cel: false });
+  };
   const beforeTxt = dueInfo?.own ? "قبل موعدكِ" : "قبل الاختبار";
-  const pill = noDue ? "📅 بلا موعد" : examDay ? "🏁 اليوم اختباركِ" : `⏳ باقي ${dayText(left)}`;
-  const examDue = daysBetween(today, exam) >= 0 ? exam : "";
+  const pill = examDay ? "🏁 اليوم اختباركِ" : noDue ? "📅 بلا موعد" : `⏳ باقي ${dayText(left)}`;
+  const examDue = examNear(exam, today) ? exam : "";
 
   /* ===== قبل البدء ===== */
   const ghostBtn = "w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]";
@@ -288,18 +314,19 @@ export function ExamReviewCard({
   if (!review.started) {
     return (
       <>
+        {offerBox}
         <div className="card mb-4 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
+            <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعتي</span>
             <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{pill}</span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-plum-700">
-            راجعي مقرركِ للاختبار على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
+            راجعي محفوظكِ على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
           </p>
           {R.scope && (
             <div className="mt-2 flex items-start justify-between gap-2 rounded-xl bg-plum-50 px-3 py-2">
               <p className="min-w-0 text-xs font-bold leading-relaxed text-plum-700">
-                مقرر اختباركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
+                مقرر مراجعتكِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
                 {!noDue && <span className="mt-1 block text-plum-800">المقترح: {facesOf(R.autoF)} كل يوم</span>}
               </p>
               <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-white px-2.5 py-1 font-kufi text-[11px] font-bold text-plum-700 shadow-sm">
@@ -309,8 +336,8 @@ export function ExamReviewCard({
           )}
           {R.scope && bigScope && (
             <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-relaxed text-amber-800">
-              مقرر اختباركِ كبير على الأيام الباقية (نحو {ar(Math.round(R.totalFaces / 20))} جزءاً). ابدئي به كما هو، أو ابدئي بآخر ما حفظتِه لأنه الأقرب للنسيان، أو
-              عدّلي مقرر اختباركِ إن كان أقلّ من هذا.
+              مقرر مراجعتكِ كبير على الأيام الباقية (نحو {ar(Math.round(R.totalFaces / 20))} جزءاً). ابدئي به كما هو، أو ابدئي بآخر ما حفظتِه لأنه الأقرب للنسيان، أو
+              عدّلي مقرركِ إن كان أقلّ من هذا.
             </p>
           )}
           {R.scope && !noDue ? (
@@ -324,7 +351,7 @@ export function ExamReviewCard({
                 </button>
               )}
               <button type="button" onClick={() => setSetupOpen(true)} className={`mt-2 ${ghostBtn}`}>
-                {bigScope ? "أعدّل مقرر اختباري" : "أرتّبها بنفسي"}
+                {bigScope ? "أعدّل مقرري" : "أرتّبها بنفسي"}
               </button>
               <p className="mt-2 text-center text-[11px] text-silver-600">تستطيعين تعديل كل شيء لاحقاً من «عدّلي ترتيبي»</p>
             </>
@@ -384,7 +411,7 @@ export function ExamReviewCard({
       tone: "warn",
     };
   if (examDay) hint = { text: "🏁 اليوم اختباركِ. استعيني بالله واقرئي بهدوء وثقة، وفّقكِ الله وثبّت القرآن في صدركِ 🤍", tone: "ok" };
-  if (noDue)
+  if (noDue && !examDay)
     hint = R.firstPassDone
       ? { text: "🌟 أتممتِ مقرركِ كاملاً. إن أردتِ مراجعته مرة أخرى بجدول فحدّدي موعداً من «عدّلي ترتيبي»", tone: "ok" }
       : { text: "📅 مراجعتكِ مفتوحة بلا موعد. حدّدي تاريخاً تنتهين فيه ليُرتَّب لكِ جدول يومي يوصلكِ إليه", tone: "plain" };
@@ -481,15 +508,16 @@ export function ExamReviewCard({
 
   return (
     <>
+      {offerBox}
       <div className="card mb-4 rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
+          <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعتي</span>
           <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{pill}</span>
         </div>
         {R.scope && (
           <div className="mt-1 flex items-start justify-between gap-2">
             <p className="min-w-0 text-xs leading-relaxed text-silver-600">
-              مقرر اختباركِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
+              مقرر مراجعتكِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
             </p>
             <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-cream px-2.5 py-0.5 font-kufi text-[11px] font-bold text-plum-700">
               ✏️ تعديل
@@ -675,6 +703,11 @@ export function ExamReviewCard({
           </button>
         </div>
         <HelpLink onClick={() => setHelpOpen(true)} />
+        {R.intervals.length > 0 && (
+          <button type="button" onClick={restart} className="mx-auto mt-2 block text-[11px] font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
+            🔄 ابدئي مراجعة جديدة من أول مقرركِ
+          </button>
+        )}
       </div>
 
       {notesOpen && R.scope && (
@@ -2370,6 +2403,7 @@ function SetupSheet({
       scope: isAuto ? undefined : scope,
       fdates: Object.fromEntries(list.map((iso) => [iso, goalOf(iso)])),
       end: endOk ? endD : undefined,
+      exam: !endOk && examDue ? examDue : review.exam,
       m: mode,
       rev,
       prio: flip ? [] : prio,
@@ -2424,8 +2458,8 @@ function SetupSheet({
 
       {/* ١) المقرر */}
       <div className="rounded-2xl border border-cream-dark p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">📖 مقرر اختباركِ</p>
-        <p className="mt-1 text-[11px] leading-relaxed text-silver-600">كل محفوظكِ: من حيث بدأتِ إلى آخر ما سمّعتِه. إن كان اختباركِ أقلّ من هذا أو أكثر فعدّليه.</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">📖 مقرر مراجعتكِ</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-silver-600">كل محفوظكِ: من حيث بدأتِ إلى آخر ما سمّعتِه. إن أردتِ أقلّ من هذا أو أكثر فعدّليه.</p>
         <p className="mt-2 text-xs font-bold text-plum-700">من</p>
         <div className="mt-1 grid grid-cols-2 gap-2">
           {surahSel(fs, (n) => {
