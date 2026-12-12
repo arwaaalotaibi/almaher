@@ -259,16 +259,8 @@ export function ExamReviewCard({
   const left = daysBetween(today, exam);
   if (left < 0 || left > SHOW_DAYS_BEFORE) return null;
 
-  /* ===== يوم الاختبار ===== */
-  if (left === 0) {
-    return (
-      <div className="card mb-4 rounded-2xl p-4 text-center">
-        <p className="text-2xl">🏁</p>
-        <p className="mt-1 font-kufi text-base font-bold text-plum-800">اليوم اختباركِ</p>
-        <p className="mt-1 text-sm text-plum-700">استعيني بالله واقرئي بهدوء وثقة. وفّقكِ الله وثبّت القرآن في صدركِ 🤍</p>
-      </div>
-    );
-  }
+  /* يوم الاختبار: المراجعة و«اختبري نفسكِ» تبقيان متاحتين إلى آخر اليوم، ومعهما دعاء التوفيق */
+  const examDay = left === 0;
 
   /* ===== قبل البدء ===== */
   const ghostBtn = "w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]";
@@ -283,7 +275,7 @@ export function ExamReviewCard({
         <div className="card mb-4 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
-            <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
+            <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{examDay ? "🏁 اليوم اختباركِ" : `⏳ باقي ${dayText(left)}`}</span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-plum-700">
             راجعي مقرركِ للاختبار على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
@@ -375,6 +367,7 @@ export function ExamReviewCard({
       text: `⏱️ ترتيبكِ يغطّي ${facesOf(fc.planned)} من ${facesOf(fc.left)} باقية. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`,
       tone: "warn",
     };
+  if (examDay) hint = { text: "🏁 اليوم اختباركِ. استعيني بالله واقرئي بهدوء وثقة، وفّقكِ الله وثبّت القرآن في صدركِ 🤍", tone: "ok" };
   const hintCls = hint.tone === "ok" ? "bg-emerald-50 text-emerald-800" : hint.tone === "warn" ? "bg-amber-50 text-amber-800" : "bg-cream text-plum-700";
 
   const todayLine =
@@ -468,7 +461,7 @@ export function ExamReviewCard({
       <div className="card mb-4 rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعة الاختبار</span>
-          <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">⏳ باقي {dayText(left)}</span>
+          <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{examDay ? "🏁 اليوم اختباركِ" : `⏳ باقي ${dayText(left)}`}</span>
         </div>
         {R.scope && (
           <div className="mt-1 flex items-start justify-between gap-2">
