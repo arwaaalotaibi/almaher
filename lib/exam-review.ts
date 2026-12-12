@@ -70,6 +70,8 @@ export interface ReviewState {
   mapUnit?: MapUnit;
   /** ↕️ تبدأ المراجعة من نهاية المقرر (الأقرب حفظاً) بدل بدايته */
   rev?: boolean;
+  /** 📅 تاريخ تريد أن تنتهي فيه من مراجعتها (yyyy-mm-dd) — تختاره هي، ويغلب يوم الاختبار ما لم يمضِ */
+  end?: string;
   /** 👆 «أرتّب بنفسي»: مدَيات على المسار (بفهرسَي البداية والنهاية) بالترتيب الذي اختارته؛
       تُراجَع أولاً بهذا الترتيب، وما عداها بعدها بالترتيب المعتاد */
   prio?: [number, number][];
@@ -579,11 +581,20 @@ export function dateLabel(iso: string): string {
 
 /** تظهر مراجعة الاختبار قبله بهذه المدة على الأكثر، وتختفي بعده */
 export const SHOW_DAYS_BEFORE = 45;
-/** هل وقت مراجعة الاختبار الآن؟ (من قبله بـ٤٥ يوماً إلى يومه) */
+/** هل قسم المراجعة ظاهر؟ من قبل الاختبار بـ٤٥ يوماً، ويبقى مفتوحاً بعده (إلى أن يُحدَّد اختبار جديد) */
 export function examReviewActive(exam: string | undefined, today: string): boolean {
   if (!exam || !today) return false;
-  const left = daysBetween(today, exam);
-  return left >= 0 && left <= SHOW_DAYS_BEFORE;
+  return daysBetween(today, exam) <= SHOW_DAYS_BEFORE;
+}
+/** أقصى مدى لموعد تختاره الطالبة (أيام من اليوم) */
+export const MAX_END_DAYS = 59;
+/** الموعد الذي يُرتَّب عليه الجدول، كيوم الاختبار: آخر يوم مراجعة قبله بيوم.
+    موعدها الذي اختارته إن لم يمضِ (own)، وإلا يوم الاختبار إن لم يمضِ، وإلا null = مراجعة مفتوحة بلا موعد */
+export function reviewDue(st: Pick<ReviewState, "end"> | null | undefined, exam: string, today: string): { due: string; own: boolean } | null {
+  const e = st?.end;
+  if (typeof e === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e) && daysBetween(today, e) >= 0) return { due: addDays(e, 1), own: true };
+  if (exam && daysBetween(today, exam) >= 0) return { due: exam, own: false };
+  return null;
 }
 
 /* ===== 🎧 فتح المقطع في «مسمّعي» ===== */
