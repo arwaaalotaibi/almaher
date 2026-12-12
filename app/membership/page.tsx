@@ -72,13 +72,15 @@ function Inner() {
     return m;
   }, [data]);
 
-  /** البطاقات مجموعةً بالدفعة (الأحدث أولاً) */
+  /** البطاقات مجموعةً بالدفعة (الأحدث أولاً). كل مرة صُنعت فيها بطاقات دفعة مستقلة ولو تكرر الاسم،
+      فتُطبع آخر دفعة وحدها (بطاقات المرة الواحدة تشترك في وقت صنعها) */
   const batches = useMemo(() => {
-    const out: { name: string; cards: MemberCard[] }[] = [];
+    const out: { key: string; name: string; made: string; cards: MemberCard[] }[] = [];
     for (const c of data?.cards ?? []) {
       const name = c.batch || "بلا اسم";
-      let g = out.find((x) => x.name === name);
-      if (!g) out.push((g = { name, cards: [] }));
+      const key = `${name}|${c.createdAt}`;
+      let g = out.find((x) => x.key === key);
+      if (!g) out.push((g = { key, name, made: c.createdAt, cards: [] }));
       g.cards.push(c);
     }
     return out;
@@ -226,10 +228,13 @@ function Inner() {
           {batches.map((g) => {
             const printable = g.cards.filter((c) => !c.studentId && !c.void);
             return (
-              <section key={g.name} className="mb-5">
+              <section key={g.key} className="mb-5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h2 className="font-kufi text-sm font-bold text-plum-800">
                     {g.name}، {ar(g.cards.length)} بطاقة
+                    <span className="mt-0.5 block text-[11px] font-bold text-silver-600">
+                      صُنعت {dayLabel(g.made)}، من رقم {ar(Math.min(...g.cards.map((c) => c.no)))} إلى {ar(Math.max(...g.cards.map((c) => c.no)))}
+                    </span>
                   </h2>
                   {printable.length > 0 && (
                     <button
