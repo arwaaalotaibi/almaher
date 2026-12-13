@@ -38,8 +38,7 @@ export function ladderPos(from: { surah: number; ayah: number } | null | undefin
   return { desc, curK: desc ? TOTAL - from.surah : from.surah - 1, ayahsDone: Math.max(0, from.ayah - 1) };
 }
 
-const PASTEL = ["#b8ecd7", "#ffd1dc", "#e2d4ff", "#ffe0b8", "#c9e8ff"];
-const CONF = ["#ff8fab", "#ffd45e", "#8fd3ff", "#b8ecd7", "#c7a6ff", "#ffb46b"];
+const CONF = ["#a8894f", "#5d3f4e", "#e7c873", "#8a5d75", "#ffffff"];
 
 type Row =
   | { kind: "done"; k: number }
@@ -172,42 +171,14 @@ export function SurahLadder({
   return (
     <div className="relative">
       <div className="sl-sky relative overflow-hidden px-2 pb-3 pt-3">
-        {/* ☀️ ☁️ ✦ */}
-        <div
-          className="pointer-events-none absolute left-4 top-3 h-12 w-12 rounded-full"
-          style={{ background: "radial-gradient(circle,#fff6c4,#ffd96a 60%,#ffc94a)", boxShadow: "0 0 24px #ffd96a99" }}
-        />
-        {[
-          { top: 18, w: 70, h: 22, dur: 38, delay: -6 },
-          { top: 120, w: 54, h: 18, dur: 30, delay: -20 },
-          { top: 250, w: 62, h: 20, dur: 44, delay: -2 },
-        ].map((c, i) => (
-          <span
-            key={i}
-            className="sl-cloud pointer-events-none"
-            style={{ top: c.top, left: 0, width: c.w, height: c.h, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
-          />
-        ))}
-        {[
-          [8, 22], [88, 40], [14, 62], [92, 78], [6, 90],
-        ].map(([x, y], i) => (
-          <span
-            key={i}
-            className="sl-twinkle pointer-events-none absolute text-xs text-amber-300"
-            style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.5}s` }}
-          >
-            ✦
-          </span>
-        ))}
-
         {restAbove > 0 && (
           <p className="relative mb-1.5 text-center text-[11px] font-bold text-silver-600">
-            ⬆️ و<span className="text-gold">{surahCountLabel(restAbove)}</span> أخرى حتى {nameAt(TOTAL - 1)} — بإذن الله
+            و<span className="text-gold">{surahCountLabel(restAbove)}</span> أخرى حتى {nameAt(TOTAL - 1)} بإذن الله
           </p>
         )}
         {finished && (
           <p className="relative mb-1.5 text-center font-kufi text-sm font-bold text-gold">
-            🏆 ما شاء الله! بلغتِ آخر السلّم
+            ما شاء الله! بلغتِ آخر السلّم
           </p>
         )}
 
@@ -236,10 +207,10 @@ export function SurahLadder({
                     className={`sl-done sl-in relative flex h-[34px] w-full items-center justify-center rounded-xl font-kufi text-sm font-bold ${
                       justDone ? "sl-flash" : ""
                     }`}
-                    style={{ background: PASTEL[r.k % PASTEL.length], animationDelay: delay }}
+                    style={{ animationDelay: delay }}
                   >
                     {nameAt(r.k)}
-                    <span className="absolute left-2 text-xs">⭐</span>
+                    <span className="absolute left-2.5 text-xs">✓</span>
                   </div>
                 </div>
               );
@@ -252,15 +223,9 @@ export function SurahLadder({
                     style={{ opacity: r.fade, animationDelay: delay }}
                   >
                     {nameAt(r.k)}
-                    {r.goal && <span className="absolute left-1.5 text-[10px]">🚩</span>}
                   </div>
                   {r.goal && (
-                    <span className="sl-wiggle absolute -left-12 top-1/2 -mt-3.5 whitespace-nowrap text-xl" aria-hidden>
-                      🏆
-                    </span>
-                  )}
-                  {r.goal && (
-                    <span className="absolute -right-[72px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 sl-cur">
+                    <span className="absolute -right-[70px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-gold/60 bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-plum-700">
                       هدف الفصل
                     </span>
                   )}
@@ -276,20 +241,12 @@ export function SurahLadder({
                   <div className="sl-fill absolute inset-y-0 right-0" style={{ width: `${pct * 100}%` }} />
                   <span className="relative font-kufi text-base font-bold leading-tight">سورة {nameAt(r.k)}</span>
                   <span className="relative text-[10px] font-bold opacity-75">
-                    {ayahsDone > 0 ? `آية ${ar(ayahsDone)} من ${ar(curTotal)}` : "تبدئين فيها الآن 🌱"}
-                    {r.k === goalK && " · 🚩 هدف الفصل"}
+                    {ayahsDone > 0 ? `آية ${ar(ayahsDone)} من ${ar(curTotal)}` : "تبدئين فيها الآن"}
+                    {r.k === goalK && " · هدف الفصل"}
                   </span>
                 </div>
                 <span className="sl-bubble absolute -left-[78px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl px-1.5 py-1 text-[10.5px] font-bold">
-                  🌸 أنتِ هنا
-                </span>
-                <span
-                  className={`absolute -right-[54px] top-1/2 -mt-[23px] ${celebrating ? "sl-jump" : ""}`}
-                  style={{ ["--gap" as string]: `${GAP * Math.min(2, Math.max(1, curK - (party?.from ?? curK)))}px` }}
-                >
-                  <span className="sl-bob inline-block">
-                    <Mascot />
-                  </span>
+                  أنتِ هنا
                 </span>
               </div>
             );
@@ -301,7 +258,7 @@ export function SurahLadder({
           <div className="sl-base relative mx-2 mt-3 rounded-2xl px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-bold">✨ أتممتِ {surahCountLabel(Math.min(curK, TOTAL))}</p>
+                <p className="text-sm font-bold">أتممتِ {surahCountLabel(Math.min(curK, TOTAL))}</p>
                 <p className="truncate text-[11px] font-bold opacity-80">
                   {curK === 1 ? nameAt(0) : `من ${nameAt(0)} إلى ${nameAt(Math.min(curK, TOTAL) - 1)}`}
                 </p>
@@ -312,7 +269,7 @@ export function SurahLadder({
                   onClick={() => setShowAll((v) => !v)}
                   className="shrink-0 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-plum-700"
                 >
-                  {showAll ? "إخفاء" : "كل سوري ⭐"}
+                  {showAll ? "إخفاء" : "كل سوري"}
                 </button>
               )}
             </div>
@@ -322,9 +279,9 @@ export function SurahLadder({
                   <span
                     key={k}
                     className="sl-done rounded-full px-2 py-0.5 text-[11px] font-bold"
-                    style={{ background: PASTEL[k % PASTEL.length], boxShadow: "none" }}
+                    style={{ boxShadow: "none" }}
                   >
-                    ⭐ {nameAt(k)}
+                    {nameAt(k)}
                   </span>
                 ))}
               </div>
@@ -335,12 +292,12 @@ export function SurahLadder({
 
       <p className="border-t border-cream-dark px-4 py-2.5 text-center text-[11px] font-bold text-silver-600">
         {finished
-          ? "🏆 ختمتِ السلّم كله — بارك الله لكِ في حفظكِ"
+          ? "ختمتِ السلّم كله، بارك الله لكِ في حفظكِ"
           : goalReached
-            ? `🎉 بلغتِ هدف الفصل! باقي ${ayahCountLabel(curTotal - ayahsDone)} وتصعدين درجة جديدة`
+            ? `بلغتِ هدف الفصل! باقي ${ayahCountLabel(curTotal - ayahsDone)} وتصعدين درجة جديدة`
             : `درجة بعد درجة… باقي ${ayahCountLabel(curTotal - ayahsDone)} وتصعدين إلى «${
                 curK + 1 < TOTAL ? nameAt(curK + 1) : "القمة"
-              }» 💪`}
+              }»`}
       </p>
 
       {/* 🎉 احتفال إتمام سورة */}
@@ -362,13 +319,13 @@ export function SurahLadder({
             />
           ))}
           <div
-            className="sm-up absolute inset-x-6 top-[30%] rounded-3xl border-4 border-amber-300 bg-white px-3 py-3 text-center shadow-xl"
+            className="sm-up absolute inset-x-6 top-[30%] rounded-3xl border-2 border-gold bg-white px-3 py-3 text-center shadow-xl"
             style={{ animationDelay: "1.7s" }}
           >
-            <p className="font-kufi text-lg font-bold text-pink-500">
-              🎉 {curK - party.from > 1 ? `أتممتِ ${surahCountLabel(curK - party.from)}!` : `أتممتِ سورة ${nameAt(curK - 1)}!`}
+            <p className="font-kufi text-lg font-bold text-plum-800">
+              {curK - party.from > 1 ? `أتممتِ ${surahCountLabel(curK - party.from)}!` : `أتممتِ سورة ${nameAt(curK - 1)}!`}
             </p>
-            <p className="text-xs font-bold text-plum-600">صعدتِ درجة جديدة — ما شاء الله 🌟</p>
+            <p className="text-xs font-bold text-plum-600">صعدتِ درجة جديدة، ما شاء الله</p>
           </div>
         </div>
       )}
