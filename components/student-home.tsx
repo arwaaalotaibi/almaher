@@ -1108,44 +1108,67 @@ function HomeTiles({
 }) {
   const brief = useReviewBrief(studentId, halaqa, prog, 0);
   const n = brief?.notes ?? 0;
-  // تسعة مربعات متساوية، وتحت كل واحد حالته
-  const tiles: { name: IconName; label: string; sub: string; on: () => void; badge?: number }[] = [
-    { name: "plan", label: "خطتي", sub: "جدول لقاءاتي", on: () => go("quran", "plan") },
-    { name: "review", label: "مراجعتي", sub: brief?.line ?? "", on: () => go("quran", "review") },
-    { name: "quiz", label: "اختبري نفسكِ", sub: brief?.quiz ?? "", on: () => go("quran", "review", "quiz") },
+  type Tile = { name: IconName; label: string; sub: string; on: () => void; badge?: number };
+  // قسمان بعنوانين: ما يخص الحلقة، وما يعين على الحفظ — والمربعات متساوية
+  const groups: { title: string; tiles: Tile[] }[] = [
     {
-      name: "notes",
-      label: "أخطائي",
-      sub: !n ? "مواضع تعثّري" : n === 1 ? "موضع واحد" : n === 2 ? "موضعان" : `${ar(n)} ${n <= 10 ? "مواضع" : "موضعاً"}`,
-      on: () => go("quran", "review", "notes"),
-      badge: n,
+      title: "حلقة الماهر",
+      tiles: [
+        { name: "plan", label: "خطتي", sub: "جدول لقاءاتي", on: () => go("quran", "plan") },
+        { name: "journey", label: "رحلتي", sub: "خريطة حفظي", on: () => go("quran", "journey") },
+        { name: "race", label: "السباق", sub: "ترتيب الحلقة", on: () => go("race") },
+        ...(hideReading ? [] : [{ name: "reading" as IconName, label: "القراءة", sub: "كتبي وأورادي", on: () => go("reading") }]),
+        ...(hideTajweed ? [] : [{ name: "tajweed" as IconName, label: "التجويد", sub: "دروسي", on: () => go("tajweed") }]),
+      ],
     },
-    { name: "listen", label: "مسمّعي", sub: "استماع وتكرار", on: () => go("quran", "listen") },
-    { name: "journey", label: "رحلتي", sub: "خريطة حفظي", on: () => go("quran", "journey") },
-    ...(hideReading ? [] : [{ name: "reading" as IconName, label: "القراءة", sub: "كتبي وأورادي", on: () => go("reading") }]),
-    ...(hideTajweed ? [] : [{ name: "tajweed" as IconName, label: "التجويد", sub: "دروسي", on: () => go("tajweed") }]),
-    { name: "race", label: "السباق", sub: "ترتيب الحلقة", on: () => go("race") },
+    {
+      title: "مُعينات الحفظ",
+      tiles: [
+        { name: "listen", label: "مسمّعي", sub: "استماع وتكرار", on: () => go("quran", "listen") },
+        { name: "review", label: "مراجعتي", sub: brief?.line ?? "", on: () => go("quran", "review") },
+        { name: "quiz", label: "اختبري نفسكِ", sub: brief?.quiz ?? "", on: () => go("quran", "review", "quiz") },
+        {
+          name: "notes",
+          label: "أخطائي",
+          sub: !n ? "مواضع تعثّري" : n === 1 ? "موضع واحد" : n === 2 ? "موضعان" : `${ar(n)} ${n <= 10 ? "مواضع" : "موضعاً"}`,
+          on: () => go("quran", "review", "notes"),
+          badge: n,
+        },
+      ],
+    },
   ];
   return (
-    <div className="mb-6 mt-3 grid grid-cols-3 gap-2.5">
-      {tiles.map((x) => (
-        <button
-          key={x.name}
-          type="button"
-          onClick={x.on}
-          className="relative flex flex-col items-center justify-start rounded-2xl border border-gold/30 bg-white px-1 py-3 text-center transition active:scale-[0.98]"
-        >
-          {!!x.badge && (
-            <span className="absolute start-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-white">
-              {ar(x.badge)}
-            </span>
-          )}
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
-            <Icon name={x.name} size={22} />
-          </span>
-          <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">{x.label}</span>
-          <span className="mt-0.5 block min-h-4 text-[10.5px] leading-tight text-silver-600">{x.sub}</span>
-        </button>
+    <div className="mb-6 mt-3">
+      {groups.map((g) => (
+        <section key={g.title} className="mb-4">
+          <h2 className="mb-2 flex items-center gap-2 px-1 font-kufi text-[13px] font-bold text-plum-700">
+            <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+            {g.title}
+            <span className="h-px flex-1 bg-gold/35" />
+          </h2>
+          {/* الصف الأخير يتمدّد ليملأ العرض، فلا يبقى فراغ إن لم يكتمل ثلاثة */}
+          <div className={g.tiles.length === 4 ? "grid grid-cols-2 gap-2.5" : "flex flex-wrap gap-2.5"}>
+            {g.tiles.map((x) => (
+              <button
+                key={x.name}
+                type="button"
+                onClick={x.on}
+                className="relative flex min-w-[30%] flex-1 flex-col items-center justify-start rounded-2xl border border-gold/30 bg-white px-1 py-3 text-center transition active:scale-[0.98]"
+              >
+                {!!x.badge && (
+                  <span className="absolute start-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-white">
+                    {ar(x.badge)}
+                  </span>
+                )}
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+                  <Icon name={x.name} size={22} />
+                </span>
+                <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">{x.label}</span>
+                <span className="mt-0.5 block min-h-4 text-[10.5px] leading-tight text-silver-600">{x.sub}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       ))}
     </div>
   );
