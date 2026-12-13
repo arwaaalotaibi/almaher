@@ -211,6 +211,9 @@ export function useReviewBrief(
   return v;
 }
 
+/** المصحف كله: مقرر دفتر الأخطاء لمن لم تحدّد مقررها بعد */
+const ALL_QURAN: ReviewScope = { from: { surah: 1, ayah: 1 }, to: { surah: 114, ayah: 6 } };
+
 /** 🧭 مراجعة الاختبار — للطالبة فقط */
 export function ExamReviewCard({
   studentId,
@@ -310,18 +313,16 @@ export function ExamReviewCard({
     [review, auto, today, exam]
   );
 
-  // من مربعات الرئيسية: تُفتح الورقة المطلوبة مرة واحدة بعد تحميل المراجعة (لمن بدأت ولها مقرر)
-  const canOpen = !!R && !!review?.started && R.segs.length > 0;
+  // من مربعات الرئيسية: تُفتح الشاشة المطلوبة مرة واحدة بعد تحميل المراجعة — ولو لم تبدأ مراجعتها
+  // (الاختبار حينها حرّ من المصحف، والأخطاء دفترها)
   useEffect(() => {
     if (!openOn || !R || !review) return;
-    if (canOpen) {
-      fromHome.current = true;
-      if (openOn === "quiz") setQuizOpen(true);
-      else setNotesOpen({ ask: 0 });
-    }
+    fromHome.current = true;
+    if (openOn === "quiz") setQuizOpen(true);
+    else setNotesOpen({ ask: 0 });
     onOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openOn, canOpen, !!R, !!review]);
+  }, [openOn, !!R, !!review]);
 
   // 🌟 أول مرة يكتمل فيها المقرر: احتفال (ويُسجَّل كي لا يتكرر)
   const allDone = !!R?.firstPassDone && !!review?.started;
@@ -371,6 +372,66 @@ export function ExamReviewCard({
   const beforeTxt = dueInfo?.own ? "قبل موعدكِ" : "قبل الاختبار";
   const pill = examDay ? "اليوم اختباركِ" : noDue ? "بلا موعد" : `باقي ${dayText(left)}`;
   const examDue = examNear(exam, today) ? exam : "";
+
+  /* 🎯📒 «اختبري نفسكِ» و«مواضع أخطائي» متاحتان ولو لم تبدأ مراجعتها: الاختبار حينها حرّ لا يمسّ الخريطة */
+  const notes0 = notesOf(review);
+  const quizEl = quizOpen ? (
+        <QuizSheet
+          R={R}
+          free={!review.started}
+          studentId={studentId}
+          today={today}
+          onClose={() => {
+            setQuizOpen(false);
+            exitFull();
+          }}
+          onMaster={(id) => save(toggleNote(live.current ?? review, id, today))}
+          onDone={(answered) => {
+            // عدّاد الاستعمال فقط: لا أسئلة ولا درجات، ولا يُعرض لها
+            const cur = live.current ?? review;
+            const z = cur.qz;
+            save({ ...cur, qz: { n: (Number.isFinite(z?.n) ? z!.n : 0) + 1, q: (Number.isFinite(z?.q) ? z!.q : 0) + answered, d: today } });
+          }}
+          notes={notes0}
+          onResult={(pick, res) => {
+            const cur = live.current ?? review;
+            const seg = R.segs[pick.seg];
+            let nx = seg && res !== "ok" ? downgrade(cur, R.mode, seg, res === "no" ? "r" : "y") : cur;
+            // 📒 «لم أتذكّر» و«تعثّرتُ»: موضع التكملة يُضاف إلى مواضع أخطائها
+            // وفي سؤال الربط: أول آية من الوجه أو السورة التالية، ونوعه «ربط»
+            if (res !== "ok")
+              nx = pick.rev
+                ? addNote(nx, { s: pick.rev.surah, a: pick.rev.ayah, b: pick.rev.ayah, t: "link", q: true }, today)
+                : addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
+            if (nx !== cur) save(nx);
+          }}
+        />
+  ) : null;
+  const notesEl = notesOpen ? (
+        <NotesSheet
+          notes={notes0}
+          scope={R.scope ?? ALL_QURAN}
+          today={today}
+          ask={notesOpen.ask}
+          onClose={() => {
+            const full = notesOpen.ask === 0;
+            setNotesOpen(null);
+            if (full) exitFull();
+          }}
+          onAdd={(n) => save(addNote(review, n, today))}
+          onToggle={(id) => save(toggleNote(review, id, today))}
+          onRemove={(id) => save(removeNote(review, id))}
+          onListen={
+            onListen
+              ? (n) => {
+                  fromHome.current = false;
+                  setNotesOpen(null);
+                  onListen({ surah: n.s, ayah: n.a }, { surah: n.s, ayah: n.b });
+                }
+              : undefined
+          }
+        />
+  ) : null;
 
   /* ===== قبل البدء ===== */
   const ghostBtn = "w-full rounded-xl border border-plum-200 bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]";
@@ -434,6 +495,8 @@ export function ExamReviewCard({
           <SetupSheet review={review} auto={auto} today={today} examDue={examDue} onClose={() => setSetupOpen(false)} onSave={save} />
         )}
         {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
+        {quizEl}
+        {notesEl}
       </>
     );
   }
@@ -796,31 +859,7 @@ export function ExamReviewCard({
         )}
       </div>
 
-      {notesOpen && R.scope && (
-        <NotesSheet
-          notes={notes}
-          scope={R.scope}
-          today={today}
-          ask={notesOpen.ask}
-          onClose={() => {
-            const full = notesOpen.ask === 0;
-            setNotesOpen(null);
-            if (full) exitFull();
-          }}
-          onAdd={(n) => save(addNote(review, n, today))}
-          onToggle={(id) => save(toggleNote(review, id, today))}
-          onRemove={(id) => save(removeNote(review, id))}
-          onListen={
-            onListen
-              ? (n) => {
-                  fromHome.current = false;
-                  setNotesOpen(null);
-                  onListen({ surah: n.s, ayah: n.a }, { surah: n.s, ayah: n.b });
-                }
-              : undefined
-          }
-        />
-      )}
+      {notesEl}
       {planOpen && <PlanSheet plan={plan} mode={mode} today={today} doneToday={doneOn(R, today)} doneFaces={doneF} onClose={() => setPlanOpen(false)} />}
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
 
@@ -981,37 +1020,7 @@ export function ExamReviewCard({
       </Sheet>
 
       {setupOpen && <SetupSheet review={review} auto={auto} today={today} examDue={examDue} onClose={() => setSetupOpen(false)} onSave={save} />}
-      {quizOpen && (
-        <QuizSheet
-          R={R}
-          studentId={studentId}
-          today={today}
-          onClose={() => {
-            setQuizOpen(false);
-            exitFull();
-          }}
-          onMaster={(id) => save(toggleNote(live.current ?? review, id, today))}
-          onDone={(answered) => {
-            // عدّاد الاستعمال فقط: لا أسئلة ولا درجات، ولا يُعرض لها
-            const cur = live.current ?? review;
-            const z = cur.qz;
-            save({ ...cur, qz: { n: (Number.isFinite(z?.n) ? z!.n : 0) + 1, q: (Number.isFinite(z?.q) ? z!.q : 0) + answered, d: today } });
-          }}
-          notes={notes}
-          onResult={(pick, res) => {
-            const cur = live.current ?? review;
-            const seg = R.segs[pick.seg];
-            let nx = seg && res !== "ok" ? downgrade(cur, mode, seg, res === "no" ? "r" : "y") : cur;
-            // 📒 «لم أتذكّر» و«تعثّرتُ»: موضع التكملة يُضاف إلى مواضع أخطائها
-            // وفي سؤال الربط: أول آية من الوجه أو السورة التالية، ونوعه «ربط»
-            if (res !== "ok")
-              nx = pick.rev
-                ? addNote(nx, { s: pick.rev.surah, a: pick.rev.ayah, b: pick.rev.ayah, t: "link", q: true }, today)
-                : addNote(nx, { s: pick.pos.surah, a: pick.pos.ayah + 1, b: pick.pos.ayah + 1, t: "forget", q: true }, today);
-            if (nx !== cur) save(nx);
-          }}
-        />
-      )}
+      {quizEl}
       {customOpen && (
         <CustomSheet
           R={R}
@@ -1433,6 +1442,7 @@ function quizSpot(p: QuizPick): string {
 
 function QuizSheet({
   R: R0,
+  free = false,
   studentId,
   today,
   notes,
@@ -1442,6 +1452,8 @@ function QuizSheet({
   onDone,
 }: {
   R: Resolved;
+  /** لم تبدأ مراجعتها بعد: اختبار حرّ، نتائجه لا تمسّ خريطة المراجعة (أخطاؤه تُضاف لدفترها فقط) */
+  free?: boolean;
   studentId: string;
   today: string;
   notes: ReviewNote[];
@@ -1472,7 +1484,9 @@ function QuizSheet({
   const [stage, setStage] = useState<"pick" | "run" | "done">("pick");
   const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages" | "notes">("all");
   // 🌍 من أي موضع في القرآن: مقرر مؤقت هو المصحف كله، ولا يمسّ خريطة مراجعتها ولا نسبتها
-  const [wide, setWide] = useState(false);
+  // بلا مقرر (لم تحدّده ولا حفظ مسجَّل): الاختبار من المصحف كله فقط
+  const noScope = R0.segs.length === 0;
+  const [wide, setWide] = useState(noScope);
   const RALL = useMemo(
     () => resolve({ v: 1, exam: addDays(today, 1), u: 0, done: [], log: {}, started: true, scope: { from: { surah: 1, ayah: 1 }, to: { surah: 114, ayah: 6 } } }, null, today),
     [today]
@@ -1809,7 +1823,7 @@ function QuizSheet({
   /** ⏯️ تكمل اختباراً انقطع: نعيد اختيارها وإجاباتها ثم نعرض سؤالها بعد أن تثبت القيم */
   const saved = stage === "pick" ? (loadQuizRun(studentId, today, R0.mode) ?? loadQuizRun(studentId, today, "asc")) : null;
   const continueRun = (v: QuizRun) => {
-    setWide(!!v.wide);
+    setWide(!!v.wide || noScope);
     mem.current = null;
     setKind(v.kind);
     setQtype(v.qtype);
@@ -1849,7 +1863,7 @@ function QuizSheet({
     setLog(items);
     persist(null);
     // من خارج المقرر: لا يمسّ خريطة المراجعة (الموضع يُضاف إلى أخطائها فقط)
-    onResult(wide ? { ...q.pick, seg: -1 } : q.pick, res);
+    onResult(wide || free ? { ...q.pick, seg: -1 } : q.pick, res);
     stopAudio();
     // موضع من دفترها أكملته صحيحاً: نسألها قبل الانتقال
     if (res === "ok" && q.pick.note) setAsk({ note: q.pick.note, next: items });
@@ -1911,7 +1925,7 @@ function QuizSheet({
             </div>
           )}
           <p className="font-kufi text-sm font-bold text-plum-800">من أين تختبرين نفسكِ؟</p>
-          <div className="mt-2 grid grid-cols-2 gap-1 rounded-2xl bg-cream p-1">
+          <div className={`mt-2 grid-cols-2 gap-1 rounded-2xl bg-cream p-1 ${noScope ? "hidden" : "grid"}`}>
             {[
               { w: false, l: "من مقرري" },
               { w: true, l: "من أي موضع في القرآن" },
