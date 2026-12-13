@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>تجربة: سمّعي والبرنامج ينبّهكِ</title>
+<style>
+  :root { --plum: #5d3f4e; --plum-d: #3b2531; --gold: #c9a567; --cream: #f7f2ee; --line: #e6dcd3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: #2f2228; font-family: -apple-system, "Geeza Pro", "Segoe UI", Tahoma, sans-serif; line-height: 1.7; }
+  header { background: linear-gradient(140deg, #3b2531, #7d5a6c); color: #fff; padding: 22px 18px 26px; border-radius: 0 0 26px 26px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 6px 0 0; font-size: 13px; opacity: .85; }
+  main { max-width: 620px; margin: 0 auto; padding: 16px 14px 60px; display: grid; gap: 14px; }
+  .card { background: #fff; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); border-radius: 18px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; color: var(--plum-d); }
+  label { display: block; font-size: 12px; font-weight: 700; color: #7b6a72; margin-bottom: 4px; }
+  select, input { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 14px; padding: 13px 14px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .main-btn { width: 100%; background: var(--gold); color: #fff; font-size: 17px; }
+  .main-btn.rec { background: #b3261e; }
+  .ghost { width: 100%; background: #fff; color: var(--plum); border: 1.5px solid var(--line); margin-top: 8px; font-size: 14px; }
+  .status { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--plum); min-height: 22px; text-align: center; }
+  .bar { height: 5px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 8px; display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .2s; }
+  .ayat { font-size: 22px; line-height: 2.3; }
+  .ayat.hidden-text { filter: blur(9px); user-select: none; }
+  .w { padding: 1px 3px; border-radius: 6px; }
+  .ok { background: #d9f2df; color: #14532d; }
+  .near { background: #fdecc0; color: #7a4b00; }
+  .bad { background: #fbd5d2; color: #8c1d18; }
+  .num { color: var(--gold); font-size: 15px; margin: 0 4px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .stats div { background: var(--cream); border-radius: 12px; padding: 10px 4px; }
+  .stats b { display: block; font-size: 20px; color: var(--plum-d); }
+  .stats span { font-size: 11px; color: #7b6a72; font-weight: 700; }
+  .legend { font-size: 12px; margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .heard { font-size: 15px; color: #4b3a42; background: var(--cream); border-radius: 12px; padding: 10px; }
+  .note { font-size: 12px; color: #7b6a72; }
+  .err { color: #8c1d18; }
+</style>
+</head>
+<body>
+<header>
+  <h1>تجربة: سمّعي والبرنامج ينبّهكِ</h1>
+  <p>صفحة تجريبية. صوتكِ يُحلَّل داخل جوالكِ فقط، ولا يُحفظ ولا يُرسل لأي مكان.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>١. اختاري المقطع</h2>
+    <label for="surah">السورة</label>
+    <select id="surah"><option>جارٍ التحميل…</option></select>
+    <div class="row">
+      <div><label for="from">من آية</label><input id="from" type="number" inputmode="numeric" min="1" value="1"></div>
+      <div><label for="to">إلى آية</label><input id="to" type="number" inputmode="numeric" min="1" value="3"></div>
+    </div>
+    <div style="margin-top:10px">
+      <label for="model">النموذج</label>
+      <select id="model">
+        <option value="Sharjeelbaig/whisper-tiny-ar-quran-onnx">السريع، تحميل ٤٥ ميغا تقريباً</option>
+        <option value="eventhorizon0/tarteel-ai-onnx-whisper-base-ar-quran">الأدق، تحميل ١٥٠ ميغا تقريباً</option>
+      </select>
+    </div>
+    <p class="note" style="margin:10px 0 0">ابدئي بمقطع قصير، ثلاث إلى خمس آيات. النموذج يُحمَّل أول مرة فقط ثم يبقى في الجوال.</p>
+  </section>
+
+  <section class="card">
+    <h2>٢. سمّعي من حفظكِ</h2>
+    <div id="ayat" class="ayat hidden-text"></div>
+    <button id="peek" class="ghost" type="button">إظهار الآيات</button>
+    <div style="height:10px"></div>
+    <button id="rec" class="main-btn" type="button" disabled>ابدئي التسميع</button>
+    <button id="demo" class="ghost" type="button" disabled>جرّبي بصوت قارئ بدل صوتكِ</button>
+    <div class="bar" id="bar"><i id="barfill"></i></div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section class="card" id="resultCard" style="display:none">
+    <h2>٣. النتيجة</h2>
+    <div class="stats">
+      <div><b id="sAcc">—</b><span>كلمات صحيحة</span></div>
+      <div><b id="sMiss">—</b><span>كلمات نبّه عليها</span></div>
+      <div><b id="sTime">—</b><span>ثواني التحليل</span></div>
+    </div>
+    <div class="legend">
+      <span class="w ok">سمعها صحيحة</span>
+      <span class="w near">قريبة، حرف مختلف</span>
+      <span class="w bad">ناقصة أو مبدّلة</span>
+    </div>
+    <div id="result" class="ayat" style="margin-top:10px"></div>
+    <label style="margin-top:12px">ما سمعه البرنامج بالنص</label>
+    <div id="heard" class="heard"></div>
+    <div id="extra" class="note" style="margin-top:8px"></div>
+  </section>
+
+  <p class="note">البرنامج يعرف الكلمات فقط، ولا يحكم على التجويد ولا على التشكيل الدقيق. هذه تجربة لقياس دقته على الأصوات الحقيقية.</p>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const AR = (n) => Number(n).toLocaleString("ar-EG");
+const BASMALA = "بسم الله الرحمن الرحيم";
+let surahs = [];
+let ayahs = [];          // آيات السورة المختارة {numberInSurah, number, text}
+let worker = null;
+let modelReady = "";
+let busy = false;
+
+const status = (t, err) => { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); };
+const progress = (pct) => { $("bar").style.display = pct == null ? "none" : "block"; if (pct != null) $("barfill").style.width = pct + "%"; };
+
+// ---------- النص ----------
+const norm = (s) => s
+  .replace(/[ً-ٰٟۖ-ۭـ]/g, "")
+  .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+  .replace(/[^ء-ي\s]/g, " ").replace(/\s+/g, " ").trim();
+const words = (s) => { const n = norm(s); return n ? n.split(" ") : []; };
+
+function charDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+// مطابقة كلمات المتوقَّع بالمسموع: لكل كلمة متوقَّعة ok / near / bad، والكلمات الزائدة تُجمع
+function align(exp, got) {
+  const n = exp.length, m = got.length;
+  const d = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) d[i][0] = i;
+  for (let j = 1; j <= m; j++) d[0][j] = j;
+  for (let i = 1; i <= n; i++)
+    for (let j = 1; j <= m; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (exp[i - 1] === got[j - 1] ? 0 : 1));
+  const marks = new Array(n).fill("bad");
+  const extra = [];
+  let i = n, j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + (exp[i - 1] === got[j - 1] ? 0 : 1)) {
+      if (exp[i - 1] === got[j - 1]) marks[i - 1] = "ok";
+      else marks[i - 1] = exp[i - 1].length >= 4 && charDist(exp[i - 1], got[j - 1]) <= 1 ? "near" : "bad";
+      i--; j--;
+    } else if (i > 0 && d[i][j] === d[i - 1][j] + 1) { marks[i - 1] = "bad"; i--; }
+    else { extra.unshift(got[j - 1]); j--; }
+  }
+  return { marks, extra };
+}
+
+// ---------- السور والآيات ----------
+async function loadSurahs() {
+  const r = await fetch("https://api.alquran.cloud/v1/surah");
+  surahs = (await r.json()).data;
+  $("surah").innerHTML = surahs.map((s) => `<option value="${s.number}">${AR(s.number)}. ${s.name}</option>`).join("");
+  $("surah").value = "67";
+  await loadSurah();
+}
+async function loadSurah() {
+  const n = Number($("surah").value);
+  $("rec").disabled = $("demo").disabled = true;
+  status("جارٍ تحميل الآيات…");
+  const r = await fetch(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`);
+  const data = (await r.json()).data;
+  ayahs = data.ayahs.map((a) => ({ ...a }));
+  // البسملة ملحقة بأول آية في هذه النسخة (عدا الفاتحة والتوبة)
+  if (n !== 1 && n !== 9 && ayahs[0].text.startsWith(BASMALA)) ayahs[0].text = ayahs[0].text.slice(BASMALA.length).trim();
+  $("from").max = $("to").max = ayahs.length;
+  if (Number($("to").value) > ayahs.length) $("to").value = ayahs.length;
+  if (Number($("from").value) > ayahs.length) $("from").value = 1;
+  renderAyat();
+  status("");
+  $("rec").disabled = $("demo").disabled = false;
+}
+function range() {
+  let a = Math.max(1, Math.min(ayahs.length, Number($("from").value) || 1));
+  let b = Math.max(a, Math.min(ayahs.length, Number($("to").value) || a));
+  return ayahs.slice(a - 1, b);
+}
+function renderAyat() {
+  $("ayat").innerHTML = range().map((a) => `${a.text} <span class="num">﴿${AR(a.numberInSurah)}﴾</span>`).join(" ");
+}
+
+// ---------- النموذج ----------
+function ensureWorker() {
+  if (!worker) worker = new Worker("/tajriba-worker.js", { type: "module" });
+  return worker;
+}
+function loadModel() {
+  const model = $("model").value;
+  if (modelReady === model) return Promise.resolve();
+  const w = ensureWorker();
+  const files = {};
+  return new Promise((res, rej) => {
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "progress" && m.p && m.p.status === "progress" && m.p.total) {
+        files[m.p.file] = [m.p.loaded, m.p.total];
+        const l = Object.values(files).reduce((s, f) => s + f[0], 0), t = Object.values(files).reduce((s, f) => s + f[1], 0);
+        progress(Math.round((l / t) * 100));
+        status(`جارٍ تحميل النموذج… ${AR(Math.round(l / 1048576))} من ${AR(Math.round(t / 1048576))} ميغا`);
+      }
+      if (m.type === "ready") { modelReady = model; progress(null); res(); }
+      if (m.type === "error") { progress(null); rej(new Error(m.message)); }
+    };
+    status("جارٍ تجهيز النموذج…");
+    w.postMessage({ type: "load", model });
+  });
+}
+function transcribe(audio) {
+  const w = ensureWorker();
+  return new Promise((res, rej) => {
+    w.onmessage = (e) => {
+      if (e.data.type === "result") res(e.data);
+      if (e.data.type === "error") rej(new Error(e.data.message));
+    };
+    w.postMessage({ type: "run", audio }, [audio.buffer]);
+  });
+}
+
+// ---------- الصوت ----------
+async function to16k(buffers) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const decoded = [];
+  for (const b of buffers) decoded.push(await ctx.decodeAudioData(b));
+  ctx.close();
+  const parts = [];
+  for (const d of decoded) {
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(d.duration * 16000)), 16000);
+    const src = off.createBufferSource();
+    src.buffer = d; src.connect(off.destination); src.start();
+    parts.push((await off.startRendering()).getChannelData(0));
+  }
+  const out = new Float32Array(parts.reduce((s, p) => s + p.length, 0));
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+async function analyse(audio) {
+  const secs = audio.length / 16000;
+  if (secs < 1) throw new Error("التسجيل قصير جداً");
+  status(`يحلّل ${AR(Math.round(secs))} ثانية من الصوت… قد يأخذ وقتاً`);
+  const r = await transcribe(audio);
+  const sel = range();
+  const exp = sel.flatMap((a) => words(a.text));
+  const got = words(r.text);
+  const { marks, extra } = align(exp, got);
+  let k = 0;
+  $("result").innerHTML = sel.map((a) => {
+    const shown = a.text.split(/\s+/).filter((w) => norm(w));
+    return shown.map((w) => `<span class="w ${marks[k++] || "bad"}">${w}</span>`).join(" ") + ` <span class="num">﴿${AR(a.numberInSurah)}﴾</span>`;
+  }).join(" ");
+  const ok = marks.filter((x) => x === "ok").length;
+  $("sAcc").textContent = AR(Math.round((ok / Math.max(1, exp.length)) * 100)) + "٪";
+  $("sMiss").textContent = AR(exp.length - ok);
+  $("sTime").textContent = AR((r.ms / 1000).toFixed(1));
+  $("heard").textContent = r.text.trim() || "لم يسمع شيئاً";
+  $("extra").textContent = extra.length ? `كلمات زائدة سمعها وليست في المقطع: ${extra.join("، ")}` : "";
+  $("resultCard").style.display = "block";
+  $("ayat").classList.remove("hidden-text");
+  $("peek").textContent = "إخفاء الآيات";
+  status("تم التحليل");
+  $("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---------- التسجيل ----------
+let recorder = null, chunks = [], stream = null;
+async function toggleRec() {
+  if (busy) return;
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  try {
+    busy = true;
+    await loadModel();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      $("rec").textContent = "ابدئي التسميع"; $("rec").classList.remove("rec");
+      $("rec").disabled = $("demo").disabled = true; busy = true;
+      try {
+        const buf = await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer();
+        await analyse(await to16k([buf]));
+      } catch (err) { status("تعذّر التحليل: " + err.message, true); }
+      busy = false; $("rec").disabled = $("demo").disabled = false;
+    };
+    recorder.start();
+    $("ayat").classList.add("hidden-text"); $("peek").textContent = "إظهار الآيات";
+    $("rec").textContent = "أنهيتُ، حلّلي"; $("rec").classList.add("rec");
+    status("يسجّل… اقرئي من حفظكِ ثم اضغطي الزر");
+    busy = false;
+  } catch (err) {
+    busy = false;
+    status(err.name === "NotAllowedError" ? "لم يُسمح بالميكروفون. اسمحي به من إعدادات المتصفح" : "تعذّر البدء: " + err.message, true);
+  }
+}
+
+async function demo() {
+  if (busy) return;
+  busy = true; $("rec").disabled = $("demo").disabled = true;
+  try {
+    await loadModel();
+    status("جارٍ تحميل صوت القارئ…");
+    const bufs = [];
+    for (const a of range()) {
+      const p3 = (n) => String(n).padStart(3, "0");
+      const r = await fetch(`https://mirrors.quranicaudio.com/everyayah/Alafasy_128kbps/${p3($("surah").value)}${p3(a.numberInSurah)}.mp3`);
+      if (!r.ok) throw new Error("تعذّر تحميل صوت القارئ");
+      bufs.push(await r.arrayBuffer());
+    }
+    await analyse(await to16k(bufs));
+  } catch (err) { status("تعذّر التحليل: " + err.message, true); }
+  busy = false; $("rec").disabled = $("demo").disabled = false;
+}
+
+$("surah").addEventListener("change", () => { $("from").value = 1; $("to").value = 3; loadSurah().catch((e) => status("تعذّر تحميل الآيات: " + e.message, true)); });
+$("from").addEventListener("change", renderAyat);
+$("to").addEventListener("change", renderAyat);
+$("peek").addEventListener("click", () => {
+  const h = $("ayat").classList.toggle("hidden-text");
+  $("peek").textContent = h ? "إظهار الآيات" : "إخفاء الآيات";
+});
+$("rec").addEventListener("click", toggleRec);
+$("demo").addEventListener("click", demo);
+loadSurahs().catch((e) => status("تعذّر تحميل السور: " + e.message, true));
+</script>
+</body>
+</html>
