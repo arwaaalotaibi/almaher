@@ -376,12 +376,20 @@ input, textarea, select {
   position: relative; padding: 5px; border-radius: 12px;
   background: var(--mushaf-paper, linear-gradient(180deg, #fffdf6, #fdf8ea));
   /* إطار ذهبي كالمصحف المطبوع */
-  box-shadow: 0 8px 22px #5d3f4e1f, 0 0 0 1.5px #c9a567;
+  border: 1.5px solid #c9a567;
+  box-shadow: 0 8px 22px #5d3f4e1f;
 }
+/* 📖 جهة الوجه: الحافة الخارجية بشريط ذهبي عريض وزاويتين مزخرفتين ومستديرة، وجهة الكعب مستقيمة مفتوحة بلا إطار */
+.mushaf-right { border-radius: 4px 14px 14px 4px; border-left-color: transparent; padding-left: 9px; }
+.mushaf-left { border-radius: 14px 4px 4px 14px; border-right-color: transparent; padding-right: 9px; }
+.mushaf-right .mushaf-frame { border-left: 0; border-right: 5px double #c9a567; border-radius: 0 9px 9px 0; }
+.mushaf-left .mushaf-frame { border-right: 0; border-left: 5px double #c9a567; border-radius: 9px 0 0 9px; }
+.mushaf-right .mushaf-frame::before { background-size: 0 0, 22px 22px, 22px 22px, 0 0; }
+.mushaf-left .mushaf-frame::before { background-size: 22px 22px, 0 0, 0 0, 22px 22px; }
 /* ظلّ الكعب: الصفحة اليمنى كعبها يسارها، واليسرى كعبها يمينها */
 .mushaf-sheet::after { content: ""; position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; }
-.mushaf-right::after { left: 0; border-radius: 10px 0 0 10px; background: linear-gradient(90deg, #5d3f4e1c, #5d3f4e00); }
-.mushaf-left::after { right: 0; border-radius: 0 10px 10px 0; background: linear-gradient(270deg, #5d3f4e1c, #5d3f4e00); }
+.mushaf-right::after { left: 0; background: linear-gradient(90deg, #5d3f4e33, #5d3f4e12 35%, #5d3f4e00); }
+.mushaf-left::after { right: 0; background: linear-gradient(270deg, #5d3f4e33, #5d3f4e12 35%, #5d3f4e00); }
 .mushaf-frame { position: relative; border: 1px solid #dcc790; border-radius: 8px; }
 /* زخرفة الزوايا الأربع */
 .mushaf-frame::before {
