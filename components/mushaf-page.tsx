@@ -41,6 +41,7 @@ export function MushafPage({
   wardKeys,
   onPick,
   fill = false,
+  swipeOnly = false,
   onTurn,
   onBack,
   hide,
@@ -53,6 +54,8 @@ export function MushafPage({
   onPick?: (key: string) => void;
   /** ⛶ ملء الشاشة: الصفحة تملأ الطول والعرض المتاحين */
   fill?: boolean;
+  /** على شاشات اللمس: يُخفى صف الأسهم ورقم الصفحة (التقليب بالسحب) لتتّسع الصفحة كاملة */
+  swipeOnly?: boolean;
   /** قلب الصفحة: +1 التالية (يساراً كالمصحف)، −1 السابقة */
   onTurn?: (d: 1 | -1) => void;
   /** تظهر «العودة لصفحة التلاوة» إن كانت الطالبة تتصفّح صفحة أخرى */
@@ -137,7 +140,8 @@ export function MushafPage({
     ro.observe(el);
     read();
     return () => ro.disconnect();
-  }, [fill]);
+    // الورقة تُبنى من جديد مع كل صفحة (key)، فيُعاد ربط القياس بها
+  }, [fill, page]);
 
   // حجم الخط: يُقاس أعرض سطر بحجم مبدئي ثم يُصغَّر ليملأ العرض دون أن يفيض
   const BASE = 20;
@@ -199,7 +203,7 @@ export function MushafPage({
   return (
     <div className={fill ? "flex h-full min-h-0 flex-col" : ""}>
       {/* جهة الصفحة في المصحف */}
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className={`mb-2 flex items-center justify-between gap-2 ${swipeOnly ? "[@media(pointer:coarse)]:hidden" : ""}`}>
         {onTurn ? (
           <button type="button" onClick={() => onTurn(-1)} disabled={page <= 1} className={arrow} aria-label="الصفحة السابقة">
             <Chevron dir="right" />

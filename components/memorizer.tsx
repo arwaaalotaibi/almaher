@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon, type IconName } from "./icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   fetchWardAyahs,
   RECITERS,
@@ -433,6 +433,27 @@ export function Memorizer({
 
   actionsRef.current = { toggle, jump };
 
+  /* 📖 الصفحة كاملة بلا سحب: ارتفاعها = ما بين موضعها وشريط الأيقونات */
+  const pageBox = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [boxH, setBoxH] = useState(0);
+  const measure = () => {
+    const el = pageBox.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const bar = barRef.current?.offsetHeight ?? 100;
+    const fit = Math.round(window.innerHeight - top - bar - 8);
+    // شاشة قصيرة: الخط يصغر كثيراً لو حُشرت الصفحة، فتبقى بحجمها وتُسحب
+    const h = fit >= 470 ? fit : 0;
+    setBoxH((v) => (Math.abs(v - h) > 1 ? h : v));
+  };
+  useLayoutEffect(measure); // بعد كل رسم: يتغيّر موضعها بظهور شريط الاختبار أو «أكملي»
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const wardKeys = new Set((ayahs ?? []).map((a) => `${a.surah}:${a.ayah}`));
   const reveal = (key: string) => setRevealed((r) => new Set(r).add(key));
 
@@ -591,7 +612,9 @@ export function Memorizer({
       )}
 
       {view === "page" ? (
-        <MushafPage page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
+        <div ref={pageBox} style={boxH ? { height: boxH } : undefined}>
+          <MushafPage fill={boxH > 0} swipeOnly page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
+        </div>
       ) : (
         <div className="card rounded-2xl px-5 py-6 text-center">
           {hide && !revealed.has(`${cur.surah}:${cur.ayah}`) ? (
@@ -627,7 +650,7 @@ export function Memorizer({
               </button>
             </div>
           )}
-          <div className="bg-white pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-6px_18px_rgba(77,51,64,0.10)]">
+          <div ref={barRef} className="bg-white pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-6px_18px_rgba(77,51,64,0.10)]">
             <div className="h-[3px] bg-cream-dark">
               <div className="h-full bg-gold transition-all" style={{ width: `${progressPct}%` }} />
             </div>
