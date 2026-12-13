@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { sinceDays } from "@/lib/points";
 import {
   starAllowed,
   actions,
@@ -130,6 +131,7 @@ export function StudentHome() {
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [quizFor, setQuizFor] = useState<string | null>(null); // درس الأسئلة المفتوح
   const [settingsOpen, setSettingsOpen] = useState(false); // ورقة الإعدادات
+  const [greet] = useState(() => greeting(new Date())); // تحية الرأس وجملة اليوم
   const [tourOpen, setTourOpen] = useState(false); // شرح البرنامج
   const [cardCodeOpen, setCardCodeOpen] = useState(false); // 💎 عندي بطاقة عضوية
   // ⭐ لحظة النجمة: ما احتُفل به على هذا الجهاز، وتأخير بعد شاشة الترحيب، ونبضة العدّاد
@@ -477,11 +479,12 @@ export function StudentHome() {
               {pattern}
               <div className="relative flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-white/80">السلام عليكِ</p>
+                  <p className="text-xs text-white/80">{greet.hello}</p>
                   <h1 className="truncate font-kufi text-2xl font-bold">{me.name}</h1>
                   <p className="mt-0.5 truncate text-[11px] text-white/75">
                     {[halaqa && halaqaTitle(halaqa), teacher && `المعلّمة ${teacher.name}`].filter(Boolean).join("، ")}
                   </p>
+                  <p className="mt-2 text-[12.5px] font-bold leading-relaxed text-[#e6cf9a]">{meetLine(next?.date) ?? greet.line}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {starChip}
@@ -508,7 +511,7 @@ export function StudentHome() {
               <img src="/logo.png" alt="الماهر" className="mx-auto mb-1.5 h-14 w-auto" />
               {next ? (
                 <>
-                  <span className="block text-xs font-bold text-gold">لقاؤكِ القادم، {formatSchedDate(next.date)}</span>
+                  <span className="block text-xs font-bold text-gold">{meetWhen(next.date)}</span>
                   {partOn(me.plan, "hifz") && (
                     <span className="mt-1 block font-kufi text-lg font-bold leading-snug text-plum-800">
                       {prog.nextHifzLabel || next.hifzLabel || (next.hifzQty ? amountLabel(next.hifzQty, next.hifzUnit) : "—")}
@@ -540,6 +543,17 @@ export function StudentHome() {
                 </>
               )}
             </button>
+            {/* 🎧 استعدّي للقاء: مسمّعي يفتح على مقطع اللقاء القادم */}
+            {next && partOn(me.plan, "hifz") && (
+              <button
+                type="button"
+                onClick={() => go("quran", "listen")}
+                className="mx-auto mb-4 flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-2.5 font-kufi text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
+              >
+                <Icon name="listen" size={18} />
+                استعدّي للقاء
+              </button>
+            )}
           </>
         );
       })()}
@@ -563,6 +577,8 @@ export function StudentHome() {
           go={go}
           hideReading={!!settings.hideReading}
           hideTajweed={!!settings.hideTajweed}
+          planSub={schedule && curIdx > 0 ? `اللقاء ${ar(schedule[curIdx - 1].n)} من ${ar(schedule.length)}` : schedule ? "اكتمل الفصل" : ""}
+          journeySub={prog.hasData && prog.juz > 0 ? `في الجزء ${ar(prog.juz)}` : ""}
         />
       )}
 
@@ -1098,7 +1114,12 @@ function HomeTiles({
   go,
   hideReading,
   hideTajweed,
+  planSub,
+  journeySub,
 }: {
+  /** حالة حيّة تحت «خطتي» و«رحلتي» (فارغة = النص الثابت) */
+  planSub: string;
+  journeySub: string;
   studentId: string;
   halaqa: Parameters<typeof useReviewBrief>[1];
   prog: Parameters<typeof useReviewBrief>[2];
@@ -1108,15 +1129,46 @@ function HomeTiles({
 }) {
   const brief = useReviewBrief(studentId, halaqa, prog, 0);
   const n = brief?.notes ?? 0;
+  // 🏁 ترتيبها في حلقتها هذا الأسبوع (نفس حساب صفحة السباق) — يُحفظ ربع ساعة كي لا يُسأل الخادم مع كل فتح
+  const [rank, setRank] = useState(0);
+  const hid = halaqa?.id ?? "";
+  useEffect(() => {
+    if (!studentId || !hid) return;
+    const key = `almaher-rank:${studentId}`;
+    try {
+      const c = JSON.parse(window.sessionStorage.getItem(key) || "null") as { t: number; r: number; h: string } | null;
+      if (c && c.h === hid && Date.now() - c.t < 15 * 60 * 1000) {
+        setRank(c.r);
+        return;
+      }
+    } catch {
+      /* لا تخزين */
+    }
+    let alive = true;
+    supabase.rpc("almaher_race", { p_mosque: null, p_halaqa: hid, p_since: sinceDays(7) }).then(({ data }) => {
+      if (!alive) return;
+      const row = ((data ?? []) as { student_id: string; points: number; rank: number }[]).find((x) => x.student_id === studentId);
+      const r = row && Number(row.points) > 0 ? Number(row.rank) || 0 : 0;
+      setRank(r);
+      try {
+        window.sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), r, h: hid }));
+      } catch {
+        /* لا تخزين */
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [studentId, hid]);
   type Tile = { name: IconName; label: string; sub: string; on: () => void; badge?: number };
   // قسمان بعنوانين: ما يخص الحلقة، وما يعين على الحفظ — والمربعات متساوية
   const groups: { title: string; tiles: Tile[] }[] = [
     {
       title: "حلقة الماهر",
       tiles: [
-        { name: "plan", label: "خطتي", sub: "جدول لقاءاتي", on: () => go("quran", "plan") },
-        { name: "journey", label: "رحلتي", sub: "خريطة حفظي", on: () => go("quran", "journey") },
-        { name: "race", label: "السباق", sub: "ترتيب الحلقة", on: () => go("race") },
+        { name: "plan", label: "خطتي", sub: planSub || "جدول لقاءاتي", on: () => go("quran", "plan") },
+        { name: "journey", label: "رحلتي", sub: journeySub || "خريطة حفظي", on: () => go("quran", "journey") },
+        { name: "race", label: "السباق", sub: rank ? `ترتيبكِ ${ar(rank)} هذا الأسبوع` : "ترتيب الحلقة", on: () => go("race") },
         ...(hideReading ? [] : [{ name: "reading" as IconName, label: "القراءة", sub: "كتبي وأورادي", on: () => go("reading") }]),
         ...(hideTajweed ? [] : [{ name: "tajweed" as IconName, label: "التجويد", sub: "دروسي", on: () => go("tajweed") }]),
       ],
@@ -1172,6 +1224,52 @@ function HomeTiles({
       ))}
     </div>
   );
+}
+
+/* 🌤️ تحية الرأس: حسب وقت اليوم، وتحتها جملة تتبدّل كل يوم (ويغلبها قرب اللقاء) */
+const DAILY_LINES = [
+  "كل آية تحفظينها نور في قلبكِ",
+  "خطوة اليوم تقرّبكِ من الختمة",
+  "القليل الدائم خير من الكثير المنقطع",
+  "وردكِ اليوم ينتظركِ",
+  "من جدّ وجد، ومن حفظ ارتقى",
+  "اليوم آية، وغداً سورة",
+  "حفظكِ اليوم ذخركِ غداً",
+  "ما أجمل أن يبدأ يومكِ بالقرآن",
+  "المراجعة سرّ الثبات",
+  "اجعلي للقرآن أول وقتكِ",
+  "اللهم اجعل القرآن ربيع قلبي",
+  "اللهم ارزقني تلاوته آناء الليل وأطراف النهار",
+  "بارك الله حفظكِ وزادكِ نوراً",
+  "ثبّتكِ الله ونفع بكِ",
+  "جعلكِ الله من أهل القرآن",
+  "﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ﴾",
+  "﴿وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا﴾",
+  "«خيركم من تعلّم القرآن وعلّمه»",
+  "«اقرؤوا القرآن فإنه يأتي يوم القيامة شفيعاً لأصحابه»",
+  "«الماهر بالقرآن مع السفرة الكرام البررة»",
+];
+const dayNo = (d: Date) => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
+function greeting(now: Date): { hello: string; line: string } {
+  const h = now.getHours();
+  const hello = h >= 4 && h < 12 ? "صباح الخير" : h >= 12 && h < 17 ? "طاب يومكِ" : h >= 17 && h < 22 ? "مساء النور" : "طابت ليلتكِ";
+  return { hello, line: DAILY_LINES[((dayNo(now) % DAILY_LINES.length) + DAILY_LINES.length) % DAILY_LINES.length] };
+}
+/** موعد اللقاء القادم بالعدّ: اليوم · غداً · بعد كذا يوم (وما مضى تاريخه يُعرض كما هو) */
+function meetWhen(date: Date): string {
+  const d = dayNo(date) - dayNo(new Date());
+  const on = formatSchedDate(date);
+  if (d < 0) return `لقاؤكِ القادم، ${on}`;
+  if (d === 0) return `لقاؤكِ اليوم، ${on}`;
+  if (d === 1) return `لقاؤكِ غداً، ${on}`;
+  const n = d === 2 ? "يومين" : d <= 10 ? `${ar(d)} أيام` : `${ar(d)} يوماً`;
+  return `لقاؤكِ بعد ${n}، ${on}`;
+}
+/** لقاء اليوم أو الغد يغلب جملة اليوم */
+function meetLine(date: Date | undefined): string | null {
+  if (!date) return null;
+  const diff = dayNo(date) - dayNo(new Date());
+  return diff === 0 ? "اليوم لقاؤكِ، وفّقكِ الله" : diff === 1 ? "غداً لقاؤكِ، استعدّي له" : null;
 }
 
 const WELCOME_PHRASES = [
