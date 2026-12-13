@@ -77,7 +77,9 @@ import {
 } from "@/lib/exam-review";
 import { RECITERS, audioUrl, audioUrlFallback, fetchWardAyahs, type ReciterId, type WardAyah } from "@/lib/quran-audio";
 import { surahName } from "@/lib/mushaf";
-import { PrimaryBtn, Sheet, inputCls } from "./ui";
+import { FullSheet, PrimaryBtn, Sheet, inputCls } from "./ui";
+
+import { Icon, type IconName } from "./icons";
 
 const ar = (n: number) => n.toLocaleString("ar-EG", { maximumFractionDigits: 2 });
 const BLOB_KEY = "exam-review";
@@ -163,12 +165,50 @@ export function ExamReviewStrip({
       className="card mb-4 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-right transition active:scale-[0.99]"
     >
       <span className="min-w-0">
-        <span className="block font-kufi text-sm font-bold text-plum-800">🏁 مراجعتي{left > 0 ? ` · باقي ${dayText(left)}` : ""}</span>
+        <span className="block font-kufi text-sm font-bold text-plum-800">مراجعتي{left > 0 ? ` · باقي ${dayText(left)}` : ""}</span>
         <span className="mt-0.5 block text-xs font-bold text-plum-700">{line}</span>
       </span>
       <span className="shrink-0 rounded-full bg-plum-600 px-3 py-1.5 font-kufi text-xs font-bold text-white">افتحي</span>
     </button>
   );
+}
+
+/** ملخّص «مراجعتي» لمربعات الصفحة الرئيسية — يقرأ ما على الجهاز فقط */
+export function useReviewBrief(
+  studentId: string,
+  halaqa: Halaqa | undefined,
+  prog: Pick<Progress, "desc" | "nextHifzFrom" | "hasData">,
+  tick: unknown
+): { pct: number; line: string; notes: number; quiz: string } | null {
+  const exam = halaqa?.examDate ?? "";
+  const [v, setV] = useState<{ pct: number; line: string; notes: number; quiz: string } | null>(null);
+  useEffect(() => {
+    if (!studentId) return;
+    const today = isoOf(new Date());
+    const review = sane(readLocal(studentId)) ?? emptyReview(exam);
+    const due = reviewDue(review, exam, today);
+    const R = resolve({ ...review, exam: due?.due ?? addDays(today, 1) }, autoScope(prog.desc, prog.nextHifzFrom, prog.hasData), today);
+    const goal = due && review.started ? R.goalF(today) : 0;
+    const doneF = todayFaces(review, today);
+    const line = !review.started
+      ? "رتّبي مراجعتكِ"
+      : exam === today
+        ? "اليوم اختباركِ"
+        : goal <= 0
+          ? `${ar(R.pct)}٪ من مقرركِ`
+          : doneF >= goal - 0.01
+            ? "أتممتِ هدف اليوم"
+            : `هدف اليوم ${facesOf(goal)}`;
+    const h = loadQuizHist(studentId)[0];
+    setV({
+      pct: review.started ? R.pct : 0,
+      line,
+      notes: notesOf(review).filter((n) => !n.ok).length,
+      quiz: h ? `آخر نتيجة ${ar(h.ok)} من ${ar(h.total)}` : "أسئلة من محفوظكِ",
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentId, exam, prog.desc, prog.hasData, prog.nextHifzFrom?.surah, prog.nextHifzFrom?.ayah, tick]);
+  return v;
 }
 
 /** 🧭 مراجعة الاختبار — للطالبة فقط */
@@ -177,13 +217,27 @@ export function ExamReviewCard({
   halaqa,
   prog,
   onListen,
+  openOn,
+  onOpened,
+  onExitHome,
 }: {
   studentId: string;
   halaqa: Halaqa | undefined;
   prog: Pick<Progress, "desc" | "nextHifzFrom" | "hasData">;
   /** 🎧 فتح مقطع في «مسمّعي» (بترتيب المصحف) */
   onListen?: (from: P2, to: P2) => void;
+  /** فتح «اختبري نفسكِ» أو «مواضع أخطائي» مباشرة (من مربعات الرئيسية) */
+  openOn?: "quiz" | "notes" | null;
+  onOpened?: () => void;
+  /** أُغلقت الشاشة التي فُتحت من الرئيسية: العودة إلى الرئيسية */
+  onExitHome?: () => void;
 }) {
+  const fromHome = useRef(false);
+  const exitFull = () => {
+    if (!fromHome.current) return;
+    fromHome.current = false;
+    window.setTimeout(() => onExitHome?.(), 80);
+  };
   const exam = halaqa?.examDate ?? "";
   const [today, setToday] = useState("");
   const [review, setReview] = useState<ReviewState | null>(null);
@@ -201,6 +255,7 @@ export function ExamReviewCard({
   const [partK, setPartK] = useState(1);
   const [praise, setPraise] = useState("");
   const [customOpen, setCustomOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -255,6 +310,19 @@ export function ExamReviewCard({
     [review, auto, today, exam]
   );
 
+  // من مربعات الرئيسية: تُفتح الورقة المطلوبة مرة واحدة بعد تحميل المراجعة (لمن بدأت ولها مقرر)
+  const canOpen = !!R && !!review?.started && R.segs.length > 0;
+  useEffect(() => {
+    if (!openOn || !R || !review) return;
+    if (canOpen) {
+      fromHome.current = true;
+      if (openOn === "quiz") setQuizOpen(true);
+      else setNotesOpen({ ask: 0 });
+    }
+    onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openOn, canOpen, !!R, !!review]);
+
   // 🌟 أول مرة يكتمل فيها المقرر: احتفال (ويُسجَّل كي لا يتكرر)
   const allDone = !!R?.firstPassDone && !!review?.started;
   useEffect(() => {
@@ -283,7 +351,7 @@ export function ExamReviewCard({
   };
   const offerBox = offerExam ? (
     <div className="card mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-center">
-      <p className="font-kufi text-sm font-bold text-amber-800">🏁 اختباركِ بعد {dayText(daysBetween(today, exam))}</p>
+      <p className="font-kufi text-sm font-bold text-amber-800">اختباركِ بعد {dayText(daysBetween(today, exam))}</p>
       <p className="mt-1 text-xs leading-relaxed text-plum-700">هل نرتّب مراجعتكِ عليه؟ يُقسَّم ما بقي من مقرركِ على الأيام إلى ما قبل الاختبار، ويبقى ما راجعتِه كما هو.</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" onClick={takeExam} className="rounded-xl bg-plum-600 py-2.5 font-kufi text-sm font-bold text-white active:scale-95">
@@ -301,7 +369,7 @@ export function ExamReviewCard({
     save({ ...review, done: [], prio: [], cel: false });
   };
   const beforeTxt = dueInfo?.own ? "قبل موعدكِ" : "قبل الاختبار";
-  const pill = examDay ? "🏁 اليوم اختباركِ" : noDue ? "📅 بلا موعد" : `⏳ باقي ${dayText(left)}`;
+  const pill = examDay ? "اليوم اختباركِ" : noDue ? "بلا موعد" : `باقي ${dayText(left)}`;
   const examDue = examNear(exam, today) ? exam : "";
 
   /* ===== قبل البدء ===== */
@@ -317,8 +385,8 @@ export function ExamReviewCard({
         {offerBox}
         <div className="card mb-4 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعتي</span>
-            <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{pill}</span>
+            <span className="font-kufi text-base font-bold text-plum-800">ابدئي مراجعتكِ</span>
+            <span className="rounded-full bg-gold/15 px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{pill}</span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-plum-700">
             راجعي محفوظكِ على مهل: كل يوم أوجهاً معدودة، والبرنامج يدلّكِ من أين إلى أين، ويعيد لكِ ما ضعف لتقوّيه.
@@ -330,7 +398,7 @@ export function ExamReviewCard({
                 {!noDue && <span className="mt-1 block text-plum-800">المقترح: {facesOf(R.autoF)} كل يوم</span>}
               </p>
               <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-white px-2.5 py-1 font-kufi text-[11px] font-bold text-plum-700 shadow-sm">
-                ✏️ تعديل
+                تعديل
               </button>
             </div>
           )}
@@ -407,14 +475,14 @@ export function ExamReviewCard({
         : { text: dueInfo?.own ? "على ترتيبكِ تُتمّين مقرركِ في آخر يوم من موعدكِ، حاولي أن تتقدّمي قليلاً" : "على ترتيبكِ تُتمّين مقرركِ قبل الاختبار بيوم، حاولي أن تتقدّمي قليلاً", tone: "plain" };
   else
     hint = {
-      text: `⏱️ ترتيبكِ يغطّي ${facesOf(fc.planned)} من ${facesOf(fc.left)} باقية. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`,
+      text: `ترتيبكِ يغطّي ${facesOf(fc.planned)} من ${facesOf(fc.left)} باقية. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`,
       tone: "warn",
     };
-  if (examDay) hint = { text: "🏁 اليوم اختباركِ. استعيني بالله واقرئي بهدوء وثقة، وفّقكِ الله وثبّت القرآن في صدركِ 🤍", tone: "ok" };
+  if (examDay) hint = { text: "اليوم اختباركِ. استعيني بالله واقرئي بهدوء وثقة، وفّقكِ الله وثبّت القرآن في صدركِ 🤍", tone: "ok" };
   if (noDue && !examDay)
     hint = R.firstPassDone
       ? { text: "🌟 أتممتِ مقرركِ كاملاً. إن أردتِ مراجعته مرة أخرى بجدول فحدّدي موعداً من «عدّلي ترتيبي»", tone: "ok" }
-      : { text: "📅 مراجعتكِ مفتوحة بلا موعد. حدّدي تاريخاً تنتهين فيه ليُرتَّب لكِ جدول يومي يوصلكِ إليه", tone: "plain" };
+      : { text: "مراجعتكِ مفتوحة بلا موعد. حدّدي تاريخاً تنتهين فيه ليُرتَّب لكِ جدول يومي يوصلكِ إليه", tone: "plain" };
   const hintCls = hint.tone === "ok" ? "bg-emerald-50 text-emerald-800" : hint.tone === "warn" ? "bg-amber-50 text-amber-800" : "bg-cream text-plum-700";
 
   const todayLine = noDue
@@ -508,47 +576,47 @@ export function ExamReviewCard({
 
   return (
     <>
-      {offerBox}
-      <div className="card mb-4 rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-kufi text-base font-bold text-plum-800">🏁 مراجعتي</span>
-          <span className="rounded-full bg-cream px-2.5 py-0.5 font-kufi text-xs font-bold text-plum-700">{pill}</span>
-        </div>
-        {R.scope && (
-          <div className="mt-1 flex items-start justify-between gap-2">
-            <p className="min-w-0 text-xs leading-relaxed text-silver-600">
-              مقرر مراجعتكِ: {rangeLabel(R.scope.from, R.scope.to)} · {facesOf(R.totalFaces)}
-            </p>
-            <button type="button" onClick={() => setSetupOpen(true)} className="shrink-0 rounded-full bg-cream px-2.5 py-0.5 font-kufi text-[11px] font-bold text-plum-700">
-              ✏️ تعديل
-            </button>
-          </div>
-        )}
-
+      {/* بطاقة القوس: النسبة ثم مراجعة اليوم */}
+      <div className="mb-3 rounded-b-3xl rounded-t-[120px] border border-gold/40 bg-white px-5 pb-4 pt-7 text-center shadow-sm">
         {R.segs.length > 0 && (
           <>
-            <div className="mt-3 flex items-end gap-2">
-              <span className="font-kufi text-3xl font-bold leading-none text-plum-800">{ar(R.pct)}٪</span>
-              <span className="pb-0.5 text-xs font-bold text-plum-700">
-                راجعتِ {ar(Math.round((R.totalFaces - R.leftFaces) * 4) / 4)} من {ar(Math.round(R.totalFaces * 4) / 4)} وجهاً
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-plum-50">
-              <div className={`h-full rounded-full ${R.firstPassDone ? "bg-emerald-600" : "bg-plum-600"}`} style={{ width: `${R.pct}%` }} />
-            </div>
-            <p className="mt-2 text-center text-xs font-bold text-plum-700">{todayLine}</p>
+            <span className="relative mx-auto flex h-[88px] w-[88px] items-center justify-center">
+              <svg width="88" height="88" className="absolute inset-0" aria-hidden="true">
+                <circle cx="44" cy="44" r="38" fill="none" stroke="currentColor" strokeWidth="6" className="text-gold/20" />
+                <circle
+                  cx="44"
+                  cy="44"
+                  r="38"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(2 * Math.PI * 38 * Math.min(100, Math.max(0, R.pct))) / 100} ${2 * Math.PI * 38}`}
+                  transform="rotate(-90 44 44)"
+                  className={R.firstPassDone ? "text-emerald-600" : "text-gold"}
+                />
+              </svg>
+              <span className="font-kufi text-xl font-bold text-plum-800">{ar(R.pct)}٪</span>
+            </span>
+            <p className="mt-1.5 font-kufi text-sm font-bold text-plum-800">
+              راجعتِ {ar(Math.round((R.totalFaces - R.leftFaces) * 4) / 4)} من {ar(Math.round(R.totalFaces * 4) / 4)} وجهاً
+            </p>
           </>
         )}
-        <p className={`mt-2 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${hintCls}`}>{hint.text}</p>
-        {praise && <p className="mt-2 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">{praise}</p>}
-
+        <p className="mt-0.5 text-xs font-bold text-gold">{pill.replace(/^[^\u0600-\u06FF]+/, "")}</p>
+        {R.segs.length > 0 && <p className="mt-0.5 text-xs text-silver-600">{todayLine}</p>}
+        <span className="my-2.5 flex items-center justify-center gap-2 text-gold">
+          <i className="h-px w-14 bg-gold/40" />
+          <Icon name="star" size={12} />
+          <i className="h-px w-14 bg-gold/40" />
+        </span>
         {/* مراجعة اليوم */}
         {next ? (
-          <div className="mt-3 rounded-2xl border border-plum-200 bg-plum-50 p-3">
+          <div className="mt-1">
             <p className="text-[11px] font-bold text-silver-600">
               {next.kind === "again" ? "المراجعة الثانية: الأضعف أولاً" : noDue ? "مراجعتكِ التالية" : leftToday >= 0.25 ? "مراجعة اليوم" : "تريدين الزيادة؟ هذا ما بعده"}
             </p>
-            <p className="mt-1 font-kufi text-sm font-bold leading-relaxed text-plum-800">📖 {rangeLabel(next.from, next.to)}</p>
+            <p className="mt-1 font-kufi text-base font-bold leading-relaxed text-plum-800">{rangeLabel(next.from, next.to)}</p>
             <p className="mt-0.5 text-xs text-plum-700">
               {facesOf(next.faces)}
               {next.kind === "again" && next.rating ? ` · قيّمتِه «${RATE_LABEL[next.rating]}»` : ""}
@@ -578,7 +646,7 @@ export function ExamReviewCard({
                 }}
                 className="mt-2 w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4 transition active:scale-[0.98]"
               >
-                🎧 افتحيها في مسمّعي
+                افتحيها في مسمّعي
               </button>
             )}
           </div>
@@ -587,37 +655,65 @@ export function ExamReviewCard({
             <p className="mt-3 rounded-2xl bg-emerald-50 px-3 py-3 text-center text-sm font-bold text-emerald-800">🌟 راجعتِ مقرركِ كله اليوم. عودي غداً لمرور جديد</p>
           )
         )}
-        {R.segs.length > 0 && (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setCustomOpen(true)}
-              className="rounded-xl border border-dashed border-plum-200 bg-white py-2.5 font-kufi text-[13px] font-bold text-plum-700 transition active:scale-[0.98]"
-            >
-              📝 راجعتُ موضعاً آخر
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuizOpen(true)}
-              className="rounded-xl border border-amber-200 bg-amber-50 py-2.5 font-kufi text-[13px] font-bold text-amber-800 transition active:scale-[0.98]"
-            >
-              🎲 اختبري نفسكِ
-            </button>
-            <button
-              type="button"
-              onClick={() => setNotesOpen({ ask: 0 })}
-              className="col-span-2 rounded-xl border border-red-200 bg-red-50 py-2.5 font-kufi text-[13px] font-bold text-red-800 transition active:scale-[0.98]"
-            >
-              📒 مواضع أخطائي{openNotes ? ` (${ar(openNotes)})` : ""}
-            </button>
-          </div>
-        )}
+      </div>
 
+      {offerBox}
+      <p className={`mb-2 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${hintCls}`}>{hint.text}</p>
+      {praise && <p className="mb-2 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">{praise}</p>}
+
+      {R.segs.length > 0 && (
+        <div className="mb-2 grid grid-cols-2 gap-2.5">
+          <button type="button" onClick={() => setQuizOpen(true)} className="flex flex-col items-center rounded-2xl border border-gold/30 bg-white px-2 py-3 text-center transition active:scale-[0.98]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+              <Icon name="quiz" size={22} />
+            </span>
+            <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">اختبري نفسكِ</span>
+            <span className="mt-0.5 block text-[10.5px] text-silver-600">من مقرركِ أو من أي موضع</span>
+          </button>
+          <button type="button" onClick={() => setNotesOpen({ ask: 0 })} className="relative flex flex-col items-center rounded-2xl border border-gold/30 bg-white px-2 py-3 text-center transition active:scale-[0.98]">
+            {openNotes > 0 && (
+              <span className="absolute start-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-white">{ar(openNotes)}</span>
+            )}
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+              <Icon name="notes" size={22} />
+            </span>
+            <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">مواضع أخطائي</span>
+            <span className="mt-0.5 block text-[10.5px] text-silver-600">{openNotes > 0 ? "تحتاج مراجعة" : "دفتركِ فارغ"}</span>
+          </button>
+        </div>
+      )}
+
+      {(
+        [
+          ...(R.segs.length > 0 ? [{ icon: "map" as IconName, label: "خريطة مقرري", sub: "ما راجعتِه وما بقي", on: () => setMapOpen((v) => !v), open: mapOpen }] : []),
+          { icon: "plan" as IconName, label: noDue ? "حدّدي موعدي" : "جدولي وموعدي", sub: noDue ? "تاريخ تنتهين فيه، وجدول يومي إليه" : "أوجه كل يوم", on: () => (noDue ? setSetupOpen(true) : setPlanOpen(true)) },
+          ...(R.segs.length > 0 ? [{ icon: "edit" as IconName, label: "راجعتُ موضعاً آخر", sub: "سجّلي ما راجعتِه خارج ترتيبكِ", on: () => setCustomOpen(true) }] : []),
+          {
+            icon: "gear" as IconName,
+            label: "عدّلي ترتيبي",
+            sub: R.scope ? `مقرركِ: ${rangeLabel(R.scope.from, R.scope.to)} · ${facesOf(R.totalFaces)}` : "حدّدي مقرركِ",
+            on: () => setSetupOpen(true),
+          },
+        ] as { icon: IconName; label: string; sub: string; on: () => void; open?: boolean }[]
+      ).map((x) => (
+        <div key={x.label}>
+          <button type="button" onClick={x.on} className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-gold/30 bg-white px-3 py-2.5 text-start transition active:scale-[0.99]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+              <Icon name={x.icon} size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-kufi text-sm font-bold text-plum-800">{x.label}</span>
+              <span className="block truncate text-[11px] text-silver-600">{x.sub}</span>
+            </span>
+            <Icon name="chev" size={17} className={`shrink-0 text-gold transition ${x.open ? "-rotate-90" : ""}`} />
+          </button>
+          {x.icon === "map" && (
+            <>
         {/* الخريطة */}
-        {R.segs.length > 0 && (
-          <div className="mt-4">
+        {R.segs.length > 0 && mapOpen && (
+          <div className="mb-2 rounded-2xl border border-gold/30 bg-white p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-kufi text-sm font-bold text-plum-800">🗺️ خريطة مقرركِ</p>
+              <p className="font-kufi text-sm font-bold text-plum-800">خريطة مقرركِ</p>
               <div className="flex gap-1 rounded-full bg-cream p-0.5">
                 {MAP_UNITS.map((u) => (
                   <button
@@ -683,29 +779,19 @@ export function ExamReviewCard({
           </div>
         )}
 
+            </>
+          )}
+        </div>
+      ))}
+
+      <div className="mb-4">
         {st7 >= 2 && (
           <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">🔥 {st7 === 2 ? "راجعتِ يومين متتاليين" : st7 <= 10 ? `راجعتِ ${ar(st7)} أيام متتالية` : `راجعتِ ${ar(st7)} يوماً متتالياً`}</p>
         )}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => (noDue ? setSetupOpen(true) : setPlanOpen(true))}
-            className="rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
-          >
-            {noDue ? "📅 حدّدي موعدي" : "📋 خطة مراجعتي"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSetupOpen(true)}
-            className="rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
-          >
-            ⚙️ عدّلي ترتيبي
-          </button>
-        </div>
         <HelpLink onClick={() => setHelpOpen(true)} />
         {R.intervals.length > 0 && (
           <button type="button" onClick={restart} className="mx-auto mt-2 block text-[11px] font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
-            🔄 ابدئي مراجعة جديدة من أول مقرركِ
+            ابدئي مراجعة جديدة من أول مقرركِ
           </button>
         )}
       </div>
@@ -716,13 +802,18 @@ export function ExamReviewCard({
           scope={R.scope}
           today={today}
           ask={notesOpen.ask}
-          onClose={() => setNotesOpen(null)}
+          onClose={() => {
+            const full = notesOpen.ask === 0;
+            setNotesOpen(null);
+            if (full) exitFull();
+          }}
           onAdd={(n) => save(addNote(review, n, today))}
           onToggle={(id) => save(toggleNote(review, id, today))}
           onRemove={(id) => save(removeNote(review, id))}
           onListen={
             onListen
               ? (n) => {
+                  fromHome.current = false;
                   setNotesOpen(null);
                   onListen({ surah: n.s, ayah: n.a }, { surah: n.s, ayah: n.b });
                 }
@@ -753,7 +844,7 @@ export function ExamReviewCard({
       <Sheet open={!!pAct && !!next} onClose={() => setPAct(null)} title={pAct === "part" ? "وقفتُ قبل نهايتها" : "راجعتُها ✓"}>
         {next && pAct && (
           <div>
-            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">📖 {rangeLabel(next.from, next.to)}</p>
+            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">{rangeLabel(next.from, next.to)}</p>
             <p className="mt-1 text-sm text-plum-700">{facesOf(next.faces)}</p>
             {pAct === "part" && (
               <div className="mt-4 rounded-2xl bg-cream p-3">
@@ -822,7 +913,7 @@ export function ExamReviewCard({
       <Sheet open={!!cur} onClose={() => setAct(null)} title={cur ? `${unitWord} من مقرركِ` : ""}>
         {cur && act && (
           <div>
-            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">📖 {rangeLabel(cur.seg.from, cur.seg.to)}</p>
+            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">{rangeLabel(cur.seg.from, cur.seg.to)}</p>
             <p className="mt-1 text-sm text-plum-700">
               {facesOf(cur.seg.faces)} · {subOf(cur)}
             </p>
@@ -860,7 +951,7 @@ export function ExamReviewCard({
                     }}
                     className="w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4"
                   >
-                    🎧 افتحيه في مسمّعي
+                    افتحيه في مسمّعي
                   </button>
                 )}
               </div>
@@ -895,7 +986,10 @@ export function ExamReviewCard({
           R={R}
           studentId={studentId}
           today={today}
-          onClose={() => setQuizOpen(false)}
+          onClose={() => {
+            setQuizOpen(false);
+            exitFull();
+          }}
           onMaster={(id) => save(toggleNote(live.current ?? review, id, today))}
           onDone={(answered) => {
             // عدّاد الاستعمال فقط: لا أسئلة ولا درجات، ولا يُعرض لها
@@ -1025,7 +1119,7 @@ function NotesSheet({
           </button>
           {onListen && !n.ok && (
             <button type="button" onClick={() => onListen(n)} className="flex-1 rounded-lg bg-white py-1.5 font-kufi text-xs font-bold text-plum-700">
-              🎧 في مسمّعي
+              في مسمّعي
             </button>
           )}
         </div>
@@ -1033,8 +1127,10 @@ function NotesSheet({
     );
   };
 
+  // قائمة الأخطاء شاشة كاملة؛ وسؤال «أين تعثّرتِ؟» بعد التقييم يبقى ورقة سريعة
+  const Wrap = ask > 0 ? AskSheet : FullNotes;
   return (
-    <Sheet open onClose={onClose} title={ask > 0 ? "أين تعثّرتِ؟" : "📒 مواضع أخطائي"}>
+    <Wrap open onClose={onClose} title={ask > 0 ? "أين تعثّرتِ؟" : "مواضع أخطائي"} icon={<Icon name="notes" size={24} />}>
       <p className="text-xs leading-relaxed text-silver-600">
         {ask > 0
           ? "اكتبي الآيات التي تعثّرتِ فيها لتجديها في جدول واحد وتقوّيها. وإن لم تريدي فأغلقي."
@@ -1119,7 +1215,7 @@ function NotesSheet({
           <p className="mt-4 font-kufi text-sm font-bold text-plum-800">تحتاج مراجعة ({ar(open.length)})</p>
           <div className="mt-2 grid gap-2">{open.map(row)}</div>
           <button type="button" onClick={print} className="mt-3 w-full rounded-xl border border-cream-dark bg-white py-2.5 font-kufi text-sm font-bold text-plum-700">
-            🖨️ ورقة مواضع أخطائي
+            ورقة مواضع أخطائي
           </button>
         </>
       ) : (
@@ -1136,7 +1232,7 @@ function NotesSheet({
           {showDone && <div className="mt-2 grid gap-2">{done.map(row)}</div>}
         </>
       )}
-    </Sheet>
+    </Wrap>
   );
 }
 
@@ -1169,7 +1265,7 @@ function PlanSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet open onClose={onClose} title="📋 خطة مراجعتي">
+    <Sheet open onClose={onClose} title="خطة مراجعتي">
       <p className="text-xs leading-relaxed text-silver-600">ماذا تراجعين كل يوم من اليوم إلى موعدكِ. والخطة تتعدّل وحدها كلما راجعتِ أكثر أو أقل.</p>
       <div className="mt-3 grid gap-1.5">
         {plan.map((d) => {
@@ -1206,7 +1302,7 @@ function PlanSheet({
 function HelpLink({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="mt-2 w-full py-1.5 text-center font-kufi text-xs font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
-      ❓ كيف أستعملها؟
+      كيف أستعملها؟
     </button>
   );
 }
@@ -1294,6 +1390,7 @@ type QuizRun = {
   surah: number;
   p1: number;
   p2: number;
+  wide?: boolean; // اختبار من أي موضع في القرآن (لا من المقرر)
   log: QuizItem[];
   cur: QuizPick | null; // السؤال المعروض الذي لم تُجبه بعد
   queue: QuizPick[] | null; // إعادة الأخطاء: ما بقي منها
@@ -1335,7 +1432,7 @@ function quizSpot(p: QuizPick): string {
 }
 
 function QuizSheet({
-  R,
+  R: R0,
   studentId,
   today,
   notes,
@@ -1374,6 +1471,18 @@ function QuizSheet({
   // 🎯 من أين تختبر نفسها: كل مقررها · جزء · سورة · أوجه
   const [stage, setStage] = useState<"pick" | "run" | "done">("pick");
   const [kind, setKind] = useState<"all" | "juz" | "surah" | "pages" | "notes">("all");
+  // 🌍 من أي موضع في القرآن: مقرر مؤقت هو المصحف كله، ولا يمسّ خريطة مراجعتها ولا نسبتها
+  const [wide, setWide] = useState(false);
+  const RALL = useMemo(
+    () => resolve({ v: 1, exam: addDays(today, 1), u: 0, done: [], log: {}, started: true, scope: { from: { surah: 1, ayah: 1 }, to: { surah: 114, ayah: 6 } } }, null, today),
+    [today]
+  );
+  const R = wide ? RALL : R0;
+  // مواضع أخطاء خارج مقررها (من اختبار «أي موضع»): تُسأل عنها من المصحف كله
+  const notesOut = useMemo(
+    () => notes.some((n) => !n.ok && R0.scope && customRanges(R0.scope, { surah: n.s, ayah: n.a }, { surah: n.s, ayah: n.a }).inside === 0),
+    [notes, R0.scope]
+  );
   // 📒 مواضع أخطائها المفتوحة داخل مقررها
   const openNotes = useMemo(() => notes.filter((n) => !n.ok).length, [notes]);
   const noteSeen = useRef<string[]>([]);
@@ -1478,7 +1587,7 @@ function QuizSheet({
       setRecSecs(0);
       setRec("rec");
     } catch {
-      setRecErr("اسمحي للتطبيق باستخدام الميكروفون من إعدادات الجوال 🎙️");
+      setRecErr("اسمحي للتطبيق باستخدام الميكروفون من إعدادات الجوال");
     }
   };
   /** تُنهي التسجيل وتكشف التكملة لتسمع نفسها وتقارن */
@@ -1558,14 +1667,14 @@ function QuizSheet({
         : kind === "pages"
           ? pagesRange(P1, P2)
           : null;
-  const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : "كل مقرركِ";
+  const onlyLabel = kind === "juz" ? `الجزء ${ar(J)}` : kind === "surah" ? `سورة ${SURAHS[SU - 1]}` : kind === "pages" ? `الأوجه من ${ar(P1)} إلى ${ar(P2)}` : wide ? "القرآن كله" : "كل مقرركِ";
 
   const typeLabel = QUIZ_TYPES.find((o) => o.k === qtype)?.l ?? "";
   const runLabel = redo ? "إعادة الأخطاء" : kind === "notes" ? "مواضع أخطائي" : qtype === "mix" ? onlyLabel : `${onlyLabel} · ${typeLabel}`;
   /** ينهي الاختبار بنتيجته ويحفظها في «آخر نتائجكِ» */
   /** يحفظ الاختبار الجاري: إجاباتها والسؤال المعروض واختيارها */
   const persist = (cur: QuizPick | null) => {
-    const run: QuizRun = { d: today, m: R.mode, kind, qtype, count, juz: J, surah: SU, p1: P1, p2: P2, log: logRef.current, cur, queue: queue.current ? [...queue.current] : null, noteSeen: [...noteSeen.current] };
+    const run: QuizRun = { d: today, m: R.mode, kind, qtype, count, juz: J, surah: SU, p1: P1, p2: P2, wide, log: logRef.current, cur, queue: queue.current ? [...queue.current] : null, noteSeen: [...noteSeen.current] };
     try {
       localStorage.setItem(quizRunKey(studentId), JSON.stringify(run));
     } catch {}
@@ -1595,7 +1704,7 @@ function QuizSheet({
       if (!pick) return end(cur);
       setAgain(false);
     } else if (kind === "notes") {
-      pick = pickNoteQuestion(R, Math.random, 5, notes, noteSeen.current);
+      pick = pickNoteQuestion(notesOut ? RALL : R, Math.random, 5, notes, noteSeen.current);
       if (pick?.note) {
         const rep = noteSeen.current.includes(pick.note);
         // مرّت على مواضعها كلها: النتيجة
@@ -1698,8 +1807,10 @@ function QuizSheet({
   };
 
   /** ⏯️ تكمل اختباراً انقطع: نعيد اختيارها وإجاباتها ثم نعرض سؤالها بعد أن تثبت القيم */
-  const saved = stage === "pick" ? loadQuizRun(studentId, today, R.mode) : null;
+  const saved = stage === "pick" ? (loadQuizRun(studentId, today, R0.mode) ?? loadQuizRun(studentId, today, "asc")) : null;
   const continueRun = (v: QuizRun) => {
+    setWide(!!v.wide);
+    mem.current = null;
     setKind(v.kind);
     setQtype(v.qtype);
     setCount(v.count);
@@ -1737,7 +1848,8 @@ function QuizSheet({
     logRef.current = items;
     setLog(items);
     persist(null);
-    onResult(q.pick, res);
+    // من خارج المقرر: لا يمسّ خريطة المراجعة (الموضع يُضاف إلى أخطائها فقط)
+    onResult(wide ? { ...q.pick, seg: -1 } : q.pick, res);
     stopAudio();
     // موضع من دفترها أكملته صحيحاً: نسألها قبل الانتقال
     if (res === "ok" && q.pick.note) setAsk({ note: q.pick.note, next: items });
@@ -1783,12 +1895,12 @@ function QuizSheet({
   };
 
   return (
-    <Sheet open onClose={onClose} title="🎲 اختبري نفسكِ">
+    <FullSheet onClose={onClose} title="اختبري نفسكِ" icon={<Icon name="quiz" size={24} />}>
       {stage === "pick" ? (
         <div>
           {saved && (
             <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-              <p className="font-kufi text-sm font-bold text-emerald-800">⏯️ لديكِ اختبار لم يكتمل</p>
+              <p className="font-kufi text-sm font-bold text-emerald-800">لديكِ اختبار لم يكتمل</p>
               <p className="mt-1 text-xs font-bold text-plum-700">
                 {saved.log.length > 0 ? `أجبتِ ${ar(saved.log.length)}${!saved.queue && saved.count > 0 ? ` من ${ar(saved.count)}` : ""}، والصحيح ${ar(saved.log.filter((x) => x.res === "ok").length)}` : "توقفتِ عند السؤال الأول"}
               </p>
@@ -1799,10 +1911,30 @@ function QuizSheet({
             </div>
           )}
           <p className="font-kufi text-sm font-bold text-plum-800">من أين تختبرين نفسكِ؟</p>
+          <div className="mt-2 grid grid-cols-2 gap-1 rounded-2xl bg-cream p-1">
+            {[
+              { w: false, l: "من مقرري" },
+              { w: true, l: "من أي موضع في القرآن" },
+            ].map((o) => (
+              <button
+                key={o.l}
+                type="button"
+                onClick={() => {
+                  setWide(o.w);
+                  mem.current = null;
+                  if (o.w && kind === "notes") setKind("all");
+                }}
+                className={`rounded-xl py-2 font-kufi text-xs font-bold transition ${wide === o.w ? "bg-white text-plum-800 shadow-sm" : "text-silver-600"}`}
+              >
+                {o.l}
+              </button>
+            ))}
+          </div>
+          {wide && <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">اختبار حرّ من المصحف كله. لا يغيّر خريطة مراجعتكِ ولا نسبتها، وما تتعثّرين فيه يُضاف إلى مواضع أخطائكِ.</p>}
           <div className="mt-2 grid grid-cols-5 gap-1">
             {(
               [
-                { k: "all", i: "📚", l: "كل مقرري" },
+                { k: "all", i: "📚", l: wide ? "القرآن كله" : "كل مقرري" },
                 { k: "juz", i: "📗", l: "جزء" },
                 { k: "surah", i: "📄", l: "سورة" },
                 { k: "pages", i: "📑", l: "أوجه" },
@@ -1815,7 +1947,6 @@ function QuizSheet({
                 onClick={() => setKind(o.k)}
                 className={`rounded-xl border px-0.5 py-2.5 font-kufi text-[11px] font-bold transition ${kind === o.k ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
               >
-                <span className="block text-base">{o.i}</span>
                 {o.l}
               </button>
             ))}
@@ -1886,7 +2017,6 @@ function QuizSheet({
                 onClick={() => setQtype(o.k)}
                 className={`rounded-xl border px-1 py-2.5 font-kufi text-xs font-bold transition ${qtype === o.k ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}
               >
-                <span className="block text-base">{o.i}</span>
                 {o.l}
               </button>
             ))}
@@ -1896,7 +2026,7 @@ function QuizSheet({
             onClick={() => pickEar(!ear)}
             className={`mt-4 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right transition ${ear ? "border-plum-600 bg-plum-50" : "border-plum-200 bg-white"}`}
           >
-            <span className="text-xl">👂</span>
+            <Icon name="listen" size={22} className="shrink-0 text-gold" />
             <span className="min-w-0 flex-1">
               <span className="block font-kufi text-sm font-bold text-plum-800">اختبار سمعي</span>
               <span className="block text-[11px] leading-relaxed text-silver-600">يُخفى نص الآية وتسمعينها فقط، كما تقرؤها المعلمة في الاختبار.</span>
@@ -1932,7 +2062,7 @@ function QuizSheet({
           </p>
           {hist.length > 0 && (
             <div className="mt-4 border-t border-plum-100 pt-3">
-              <p className="font-kufi text-sm font-bold text-plum-800">📈 آخر نتائجكِ</p>
+              <p className="font-kufi text-sm font-bold text-plum-800">آخر نتائجكِ</p>
               <ul className="mt-2 space-y-1">
                 {hist.map((h, i) => (
                   <li key={i} className="flex items-center gap-2 rounded-xl bg-cream px-3 py-2 text-xs font-bold text-plum-700">
@@ -1951,7 +2081,7 @@ function QuizSheet({
         <div>
           <div className="rounded-2xl bg-plum-50 px-4 py-5 text-center">
             <p className="text-xs font-bold text-plum-700">
-              🎯 {runLabel}
+              {runLabel}
             </p>
             <p className="mt-2 font-kufi text-4xl font-bold text-plum-800">
               {ar(tally.ok)} <span className="text-lg text-plum-700">من {ar(tally.total)}</span>
@@ -1975,16 +2105,16 @@ function QuizSheet({
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">أُضيفت هذه المواضع إلى «📒 مواضع أخطائي».</p>
+              <p className="mt-2 text-center text-[11px] leading-relaxed text-silver-600">أُضيفت هذه المواضع إلى «مواضع أخطائي».</p>
             </>
           )}
           {(no.length > 0 || mid.length > 0) && (
             <button type="button" onClick={retry} className="mt-4 w-full rounded-xl border border-amber-200 bg-amber-50 py-3 font-kufi text-sm font-bold text-amber-800 active:scale-[0.98]">
-              🔁 أعيدي أخطاء هذا الاختبار ({ar(no.length + mid.length)})
+              أعيدي أخطاء هذا الاختبار ({ar(no.length + mid.length)})
             </button>
           )}
           <PrimaryBtn className="mt-2" onClick={share}>
-            📤 أرسلي النتيجة
+            أرسلي النتيجة
           </PrimaryBtn>
           {copied && <p className="mt-2 text-center text-xs font-bold text-emerald-800">نُسخت النتيجة، الصقيها حيث تريدين.</p>}
           {manual && (
@@ -2003,7 +2133,7 @@ function QuizSheet({
         <>
           <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-cream px-3 py-2">
             <span className="min-w-0 truncate text-xs font-bold text-plum-700">
-              🎯 {runLabel}
+              {runLabel}
             </span>
             <button type="button" onClick={() => setStage("pick")} className="shrink-0 font-kufi text-xs font-bold text-plum-700 underline decoration-plum-200 underline-offset-4">
               غيّري
@@ -2050,7 +2180,7 @@ function QuizSheet({
               مررتِ على أسئلة هذا الاختيار كلها، وهذه إعادة. اضغطي «غيّري» لاختيار آخر.
             </p>
           )}
-          {q.pick.note && <p className="mb-1.5 text-center text-[11px] font-bold text-red-800">📒 من مواضع أخطائكِ</p>}
+          {q.pick.note && <p className="mb-1.5 text-center text-[11px] font-bold text-red-800">من مواضع أخطائكِ</p>}
           <p className="text-center text-xs font-bold text-silver-600">
             {q.pick.link === "face"
               ? `آخر الوجه ${ar(q.pick.page ?? 0)} · سورة ${surahName(q.pick.pos.surah)}`
@@ -2061,7 +2191,7 @@ function QuizSheet({
           {ear && !shown && !peek && !earErr ? (
             <div className="mt-2 rounded-2xl bg-cream px-4 py-5 text-center">
               <button type="button" onClick={listen} className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full text-3xl shadow transition active:scale-95 ${playing ? "bg-plum-600 text-white" : "bg-white text-plum-700"}`} aria-label={playing ? "إيقاف" : "استمعي للآية"}>
-                {playing ? "⏹" : "🔊"}
+                <Icon name={playing ? "stop" : "speaker"} size={34} />
               </button>
               <p className="mt-3 font-kufi text-sm font-bold text-plum-800">{playing ? "استمعي للآية…" : "اضغطي لتسمعي الآية"}</p>
               <button type="button" onClick={() => setPeek(true)} className="mt-2 font-kufi text-xs font-bold text-silver-600 underline decoration-silver-400 underline-offset-4">
@@ -2083,12 +2213,12 @@ function QuizSheet({
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               {!(ear && !shown && !peek && !earErr) && (
               <button type="button" onClick={listen} className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 font-kufi text-xs font-bold transition ${playing ? "border-plum-600 bg-plum-600 text-white" : "border-plum-200 bg-white text-plum-700"}`}>
-                {playing ? "⏹ إيقاف" : "🔊 استمعي للآية"}
+                {playing ? "⏹ إيقاف" : "استمعي للآية"}
               </button>
               )}
               {!shown && (
                 <button type="button" onClick={startRec} className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-1.5 font-kufi text-xs font-bold text-red-800">
-                  🎙️ سجّلي تسميعكِ
+                  سجّلي تسميعكِ
                 </button>
               )}
             </div>
@@ -2128,7 +2258,7 @@ function QuizSheet({
             <>
               {recUrl && (
                 <div className="mt-3 rounded-2xl border border-plum-200 bg-plum-50 px-3 py-3">
-                  <p className="mb-2 text-center font-kufi text-xs font-bold text-plum-800">🎧 استمعي لتسجيلكِ وقارنيه بالآيات</p>
+                  <p className="mb-2 text-center font-kufi text-xs font-bold text-plum-800">استمعي لتسجيلكِ وقارنيه بالآيات</p>
                   <audio controls src={recUrl} className="w-full" />
                   <p className="mt-1.5 text-center text-[10px] font-bold text-silver-600">🔒 التسجيل في جوالكِ فقط، ويُمحى مع السؤال التالي</p>
                 </div>
@@ -2166,7 +2296,7 @@ function QuizSheet({
       )}
         </>
       )}
-    </Sheet>
+    </FullSheet>
   );
 }
 
@@ -2436,7 +2566,7 @@ function SetupSheet({
     <Sheet open onClose={onClose} title="رتّبي مراجعتكِ">
       {/* ٠) موعد الانتهاء */}
       <div className="mb-3 rounded-2xl border border-cream-dark p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">📅 متى تنتهين من مراجعتكِ؟</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">متى تنتهين من مراجعتكِ؟</p>
         <p className="mt-1 text-[11px] leading-relaxed text-silver-600">
           {examDue
             ? `جدولكِ الآن إلى ما قبل اختباركِ (${dateLabel(examDue)}). وإن أردتِ موعداً آخر فاختاريه.`
@@ -2458,7 +2588,7 @@ function SetupSheet({
 
       {/* ١) المقرر */}
       <div className="rounded-2xl border border-cream-dark p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">📖 مقرر مراجعتكِ</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">مقرر مراجعتكِ</p>
         <p className="mt-1 text-[11px] leading-relaxed text-silver-600">كل محفوظكِ: من حيث بدأتِ إلى آخر ما سمّعتِه. إن أردتِ أقلّ من هذا أو أكثر فعدّليه.</p>
         <p className="mt-2 text-xs font-bold text-plum-700">من</p>
         <div className="mt-1 grid grid-cols-2 gap-2">
@@ -2525,7 +2655,7 @@ function SetupSheet({
       {/* ٣) أوجه كل يوم */}
       <div className="mt-3 rounded-2xl border border-cream-dark p-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-kufi text-sm font-bold text-plum-800">🗓️ كم وجهاً تراجعين كل يوم؟</p>
+          <p className="font-kufi text-sm font-bold text-plum-800">كم وجهاً تراجعين كل يوم؟</p>
           {(vals || prio.length > 0) && (
             <button
               type="button"
@@ -2606,7 +2736,7 @@ function SetupSheet({
                   : endOk
                     ? "✅ بهذا الترتيب تُتمّين مقرركِ في موعدكِ"
                     : "✅ بهذا الترتيب تُتمّين مقرركِ قبل الاختبار بيوم"
-                : `⏱️ بهذا الترتيب تراجعين ${facesOf(fc.planned)} من ${facesOf(fc.left)}. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`}
+                : `بهذا الترتيب تراجعين ${facesOf(fc.planned)} من ${facesOf(fc.left)}. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`}
           </p>
         )}
       </div>
@@ -2619,5 +2749,22 @@ function SetupSheet({
         هذا الترتيب لمراجعتكِ أنتِ فقط، ولا يغيّر سجلّ تسميعكِ ولا خطتكِ. وتعدّلينه متى شئتِ دون أن يضيع ما راجعتِه.
       </p>
     </Sheet>
+  );
+}
+
+
+type WrapProps = { open: boolean; onClose: () => void; title: string; icon?: React.ReactNode; children: React.ReactNode };
+function AskSheet({ onClose, title, children }: WrapProps) {
+  return (
+    <Sheet open onClose={onClose} title={title}>
+      {children}
+    </Sheet>
+  );
+}
+function FullNotes({ onClose, title, icon, children }: WrapProps) {
+  return (
+    <FullSheet onClose={onClose} title={title} icon={icon}>
+      {children}
+    </FullSheet>
   );
 }

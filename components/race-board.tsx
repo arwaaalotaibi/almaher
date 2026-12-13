@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./icons";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRole } from "./auth-gate";
@@ -112,7 +113,7 @@ export function RaceBoard({
               scope === id ? "bg-plum-600 text-white" : "bg-cream text-silver-600"
             }`}
           >
-            {id ? `🕌 ${defaultHalaqa ? "حلقتي — " : ""}${titleOf(id)}` : "🌍 كل الحلقات"}
+            {id ? `${defaultHalaqa ? "حلقتي — " : ""}${titleOf(id)}` : "كل الحلقات"}
           </button>
         ))}
       </div>
@@ -139,7 +140,7 @@ export function RaceBoard({
         <p className="py-8 text-center text-sm font-bold text-silver-600">جاري تحميل الترتيب…</p>
       ) : active.length === 0 ? (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">🏁</p>
+          <Icon name="race" size={34} className="mx-auto text-gold" />
           <p className="mt-2 font-kufi font-bold text-plum-800">
             السباق لم يبدأ بعد في هذه الفترة
           </p>
@@ -220,7 +221,7 @@ export function RaceBoard({
                         e.studentId === myId ? "text-white/80" : "text-silver-600"
                       }`}
                     >
-                      🕌 {e.halaqaLabel}
+                      {e.halaqaLabel}
                     </span>
                   </span>
                   <span
@@ -267,7 +268,7 @@ export function RaceBoard({
           aria-expanded={rulesOpen}
         >
           <span className="font-kufi text-sm font-bold text-plum-800">
-            ❓ كيف تُحسب النقاط؟
+            كيف تُحسب النقاط؟
           </span>
           <span
             className={`text-plum-600 transition-transform ${rulesOpen ? "rotate-180" : ""}`}
@@ -396,7 +397,7 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
               scope === id ? "bg-plum-600 text-white" : "bg-cream text-silver-600"
             }`}
           >
-            {id ? `🕌 ${defaultHalaqa ? "حلقتي — " : ""}${titleOf(id)}` : "🌍 كل الحلقات"}
+            {id ? `${defaultHalaqa ? "حلقتي — " : ""}${titleOf(id)}` : "كل الحلقات"}
           </button>
         ))}
       </div>
@@ -464,8 +465,8 @@ export function RaceAndStars(props: { myId?: string | null; defaultHalaqa?: stri
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-cream p-1">
         {(
           [
-            ["race", "🏆 السباق"],
-            ["stars", "🌟 الماهرات"],
+            ["race", "السباق"],
+            ["stars", "الماهرات"],
           ] as const
         ).map(([k, l]) => (
           <button

@@ -59,7 +59,8 @@ import { computeProgress, murajaVerdict, partVerdict, sessionVerdict, withActual
 import { amountLabel, PLAN_UNITS, unitOf } from "@/lib/units";
 import { facesLabel } from "@/lib/arabic";
 import { TermPlanCard } from "./term-plan-card";
-import { ExamReviewCard, ExamReviewStrip } from "./exam-review-card";
+import { ExamReviewCard, ExamReviewStrip, useReviewBrief } from "./exam-review-card";
+import { Icon, type IconName } from "./icons";
 import { Membership } from "./membership";
 
 /** شاشة الطالبة: تدخل برمزها فتُعرض أهدافها مباشرة (قراءة فقط) */
@@ -101,11 +102,34 @@ export function StudentHome() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<StudentTab>("quran");
   const [quranSec, setQuranSec] = useState<QuranSec>("plan");
+  // 🏠 الرئيسية شبكة أقسام، وكل قسم يفتح في شاشة لها سهم رجوع
+  const [home, setHome] = useState(true);
+  const [openOn, setOpenOn] = useState<"quiz" | "notes" | null>(null);
+  useEffect(() => {
+    // زر الرجوع في الجهاز يعيد إلى الرئيسية بدل الخروج من التطبيق
+    if (window.location.hash === "#sec") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const onPop = () => setHome(window.location.hash !== "#sec");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const go = (t: StudentTab, sec?: QuranSec, on?: "quiz" | "notes") => {
+    setTab(t);
+    if (sec) setQuranSec(sec);
+    setOpenOn(on ?? null);
+    setHome(false);
+    if (window.location.hash !== "#sec") window.history.pushState(null, "", "#sec");
+    window.scrollTo({ top: 0 });
+  };
+  const goHome = () => {
+    if (window.location.hash === "#sec") window.history.back();
+    else setHome(true);
+    window.scrollTo({ top: 0 });
+  };
   // 🏁 مقطع من «مراجعتي» يُفتح في «مسمّعي»
   const [listenRange, setListenRange] = useState<{ from: { surah: number; ayah: number }; to: { surah: number; ayah: number }; n: number } | null>(null);
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [quizFor, setQuizFor] = useState<string | null>(null); // درس الأسئلة المفتوح
-  const [settingsOpen, setSettingsOpen] = useState(false); // ورقة الإعدادات ⚙️
+  const [settingsOpen, setSettingsOpen] = useState(false); // ورقة الإعدادات
   const [tourOpen, setTourOpen] = useState(false); // شرح البرنامج
   const [cardCodeOpen, setCardCodeOpen] = useState(false); // 💎 عندي بطاقة عضوية
   // ⭐ لحظة النجمة: ما احتُفل به على هذا الجهاز، وتأخير بعد شاشة الترحيب، ونبضة العدّاد
@@ -129,17 +153,15 @@ export function StudentHome() {
     if (myId) actions.touchSeen(myId);
   }, [myId]);
 
-  // التبويبات الظاهرة (الإدارة قد تخفي القراءة/التجويد مؤقتاً)
-  const visibleTabs = STUDENT_TABS.filter(
-    (t) =>
-      !(t.key === "reading" && settings.hideReading) &&
-      !(t.key === "tajweed" && settings.hideTajweed)
-  );
+  // الإدارة قد تخفي القراءة/التجويد مؤقتاً
   const tabHidden =
     (tab === "reading" && settings.hideReading) ||
     (tab === "tajweed" && settings.hideTajweed);
   useEffect(() => {
-    if (tabHidden) setTab("quran");
+    if (tabHidden) {
+      setTab("quran");
+      setHome(true);
+    }
   }, [tabHidden]);
 
   // شرح البرنامج يظهر تلقائياً أول مرة على هذا الجهاز — بعد إقرار اللائحة
@@ -273,7 +295,7 @@ export function StudentHome() {
   };
 
   return (
-    <main className="relative mx-auto max-w-2xl px-4 pb-16 pt-10">
+    <main className={`student-ui relative mx-auto max-w-2xl px-4 pb-16 ${home ? "" : "pt-6"}`}>
       <WelcomeSplash name={me.name} />
 
       {/* ⭐ لحظة النجمة — مرة واحدة بعد كل لقاء متقن */}
@@ -299,19 +321,10 @@ export function StudentHome() {
         hidden={{ reading: settings.hideReading, tajweed: settings.hideTajweed }}
       />
 
-      {/* ⚙️ الإعدادات — في الطرف الآخر من الجرس */}
-      <button
-        type="button"
-        onClick={() => setSettingsOpen(true)}
-        aria-label="الإعدادات"
-        className="absolute right-4 top-6 flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl shadow ring-1 ring-cream-dark transition active:scale-95"
-      >
-        ⚙️
-      </button>
       <Sheet
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        title="⚙️ الإعدادات"
+        title="الإعدادات"
       >
         <div className="grid gap-2">
           <button
@@ -322,7 +335,7 @@ export function StudentHome() {
             }}
             className="card flex items-center gap-3 rounded-2xl px-4 py-3.5 text-start transition active:scale-[0.99]"
           >
-            <span className="text-2xl">🎓</span>
+            <Icon name="tour" size={24} className="shrink-0 text-gold" />
             <span>
               <span className="block font-kufi font-bold text-plum-800">
                 شرح البرنامج
@@ -336,11 +349,11 @@ export function StudentHome() {
             type="button"
             onClick={() => {
               setSettingsOpen(false);
-              setTab("notifications");
+              go("notifications");
             }}
             className="card flex items-center gap-3 rounded-2xl px-4 py-3.5 text-start transition active:scale-[0.99]"
           >
-            <span className="text-2xl">🔔</span>
+            <Icon name="bell" size={24} className="shrink-0 text-gold" />
             <span>
               <span className="block font-kufi font-bold text-plum-800">
                 إشعارات الجهاز
@@ -374,58 +387,162 @@ export function StudentHome() {
             onClick={logout}
             className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 py-2.5 text-sm font-bold text-red-700 transition active:scale-[0.98]"
           >
-            🚪 تسجيل الخروج من هذا الجهاز
+            تسجيل الخروج من هذا الجهاز
           </button>
         </div>
       </Sheet>
 
-      {/* 🔔 الإشعارات — جرس في الطرف العلوي */}
-      <button
-        type="button"
-        onClick={() => setTab("notifications")}
-        aria-label="الإشعارات"
-        className={`absolute left-4 top-6 flex h-11 w-11 items-center justify-center rounded-full text-xl shadow ring-1 transition active:scale-95 ${
-          tab === "notifications"
-            ? "bg-plum-600 ring-plum-600"
-            : "bg-white ring-cream-dark"
-        }`}
-      >
-        🔔
-        {unreadNotifs > 0 && (
-          <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-            {ar(unreadNotifs)}
+      {(() => {
+        const pattern = (
+          <svg className="absolute inset-0 h-full w-full" aria-hidden="true">
+            <defs>
+              <pattern id="home-pat" width="44" height="44" patternUnits="userSpaceOnUse">
+                <g fill="none" stroke="#e6cf9a" strokeWidth="1" opacity=".22">
+                  <rect x="10" y="10" width="24" height="24" />
+                  <rect x="10" y="10" width="24" height="24" transform="rotate(45 22 22)" />
+                </g>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#home-pat)" />
+          </svg>
+        );
+        const starChip = myStars.length > 0 && (
+          <span
+            id="my-star-chip"
+            title="نجومي — «ماهرة اليوم»"
+            className={`flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-bold ${
+              "bg-white/15 text-white"
+            } ${starBump ? "sm-bump" : ""}`}
+          >
+            <Icon name="star" size={17} className="text-gold" />
+            {starCount > 0 ? ar(starCount) : ""}
           </span>
-        )}
-      </button>
-
-      <div className="mb-4 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="الماهر" className="mx-auto mb-3 h-16 w-auto" />
-        <h1 className="font-kufi text-3xl font-bold text-plum-800">{me.name}</h1>
-        <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-          {halaqa && (
-            <span className="rounded-lg bg-plum-100 px-2.5 py-0.5 text-xs font-bold text-plum-700">
-              🕌 {halaqaTitle(halaqa)}
-            </span>
-          )}
-          {teacher && (
-            <span className="rounded-lg bg-plum-100 px-2.5 py-0.5 text-xs font-bold text-plum-700">
-              👩‍🏫 المعلّمة {teacher.name}
-            </span>
-          )}
-          {myStars.length > 0 && (
-            <span
-              id="my-star-chip"
-              className={`rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ${
-                starBump ? "sm-bump" : ""
-              }`}
-              title="نجومي — «ماهرة اليوم»"
+        );
+        const bell = (
+          <button
+            type="button"
+            onClick={() => go("notifications")}
+            aria-label="الإشعارات"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-[#e6cf9a] transition active:scale-95"
+          >
+            <Icon name="bell" size={18} />
+            {unreadNotifs > 0 && (
+              <span className="absolute -end-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                {ar(unreadNotifs)}
+              </span>
+            )}
+          </button>
+        );
+        if (!home) {
+          const k: IconName = tab === "quran" ? quranSec : tab === "notifications" ? "bell" : tab;
+          const title =
+            tab === "quran"
+              ? QURAN_SECTIONS.find((x) => x.key === quranSec)?.label
+              : tab === "notifications"
+                ? "الإشعارات"
+                : STUDENT_TABS.find((x) => x.key === tab)?.label;
+          return (
+            <div
+              className="relative -mx-4 -mt-6 mb-4 overflow-hidden rounded-b-[26px] px-4 pb-4 pt-7 text-white"
+              style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}
             >
-              {starCount > 0 ? `⭐ ${ar(starCount)}` : "⭐"}
-            </span>
-          )}
-        </p>
-      </div>
+              {pattern}
+              <div className="relative flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goHome}
+                  aria-label="رجوع إلى الرئيسية"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-[#e6cf9a] transition active:scale-95"
+                >
+                  <Icon name="back" size={20} />
+                </button>
+                <Icon name={k} size={21} className="text-[#e6cf9a]" />
+                <h1 className="font-kufi text-xl font-bold">{title}</h1>
+                <span className="ms-auto flex items-center gap-1.5">
+                  {starChip}
+                  {tab !== "notifications" && bell}
+                </span>
+              </div>
+            </div>
+          );
+        }
+        const next = schedule && curIdx > 0 ? schedule[curIdx - 1] : null;
+        return (
+          <>
+            {/* رأس برقوقي بزخرفة ذهبية */}
+            <div
+              className="relative -mx-4 overflow-hidden rounded-b-[30px] px-5 pb-40 pt-9 text-white"
+              style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}
+            >
+              {pattern}
+              <div className="relative flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-white/80">السلام عليكِ</p>
+                  <h1 className="truncate font-kufi text-2xl font-bold">{me.name}</h1>
+                  <p className="mt-0.5 truncate text-[11px] text-white/75">
+                    {[halaqa && halaqaTitle(halaqa), teacher && `المعلّمة ${teacher.name}`].filter(Boolean).join("، ")}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {starChip}
+                  {bell}
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label="الإعدادات"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-[#e6cf9a] transition active:scale-95"
+                  >
+                    <Icon name="gear" size={18} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* بطاقة القوس: مطلوب اللقاء القادم */}
+            <button
+              type="button"
+              onClick={() => go("quran", "plan")}
+              className="relative mx-auto -mt-32 mb-3 block w-[88%] max-w-sm rounded-b-3xl rounded-t-[140px] border border-gold/40 bg-white px-6 pb-4 pt-6 text-center shadow-lg transition active:scale-[0.99]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.png" alt="الماهر" className="mx-auto mb-1.5 h-14 w-auto" />
+              {next ? (
+                <>
+                  <span className="block text-xs font-bold text-gold">لقاؤكِ القادم، {formatSchedDate(next.date)}</span>
+                  {partOn(me.plan, "hifz") && (
+                    <span className="mt-1 block font-kufi text-lg font-bold leading-snug text-plum-800">
+                      {prog.nextHifzLabel || next.hifzLabel || (next.hifzQty ? amountLabel(next.hifzQty, next.hifzUnit) : "—")}
+                    </span>
+                  )}
+                  {partOn(me.plan, "murajaah") && (
+                    <span className={partOn(me.plan, "hifz") ? "mt-0.5 block text-xs text-silver-600" : "mt-1 block font-kufi text-lg font-bold leading-snug text-plum-800"}>
+                      {partOn(me.plan, "hifz") ? "مراجعة: " : ""}
+                      {prog.nextMurLabel || next.murajaahLabel || (next.murajaahQty ? amountLabel(next.murajaahQty, next.murUnit) : "—")}
+                    </span>
+                  )}
+                  <span className="my-2.5 flex items-center justify-center gap-2 text-gold">
+                    <i className="h-px w-14 bg-gold/40" />
+                    <Icon name="star" size={12} />
+                    <i className="h-px w-14 bg-gold/40" />
+                  </span>
+                  <span className="block text-[11px] text-silver-600">
+                    اللقاء {ar(next.n)} من {ar(schedule!.length)}
+                  </span>
+                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-gold/15">
+                    <span className="block h-full rounded-full bg-gold" style={{ width: `${Math.round((passed / schedule!.length) * 100)}%` }} />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="block text-xs font-bold text-gold">{schedule ? "أحسنتِ" : "أهلاً بكِ"}</span>
+                  <span className="mt-1 block font-kufi text-lg font-bold text-plum-800">{schedule ? "اكتمل الفصل" : "خطتي"}</span>
+                  <span className="mt-0.5 block text-xs text-silver-600">{schedule ? "افتحي خطتكِ لتري ما أنجزتِ" : "افتحي خطتكِ"}</span>
+                </>
+              )}
+            </button>
+          </>
+        );
+      })()}
 
       {/* 💎 عضوية المتميزات — شريط العضوة، وتفعيل البطاقة، ولحظة الترحيب */}
       <Membership
@@ -436,36 +553,25 @@ export function StudentHome() {
         onCodeClose={() => setCardCodeOpen(false)}
       />
 
-      <PinnedNotice
-        halaqaIds={myHalaqaIds}
-        onOpen={() => setTab("notifications")}
-      />
+      {home && <PinnedNotice halaqaIds={myHalaqaIds} onOpen={() => go("notifications")} />}
 
-      {/* شريط التبويبات */}
-      <div className="mb-6 flex gap-1.5 rounded-2xl bg-cream p-1.5">
-        {visibleTabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-2 font-kufi text-[11px] font-bold transition ${
-              tab === t.key
-                ? "bg-plum-600 text-white shadow"
-                : "text-silver-600"
-            }`}
-          >
-            <span className="text-lg leading-none">{t.icon}</span>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {home && (
+        <HomeTiles
+          studentId={me.id}
+          halaqa={halaqa}
+          prog={prog}
+          go={go}
+          hideReading={!!settings.hideReading}
+          hideTajweed={!!settings.hideTajweed}
+        />
+      )}
 
       {/* شاشة القراءة */}
-      {tab === "reading" && !settings.hideReading && (
+      {!home && tab === "reading" && !settings.hideReading && (
         <section>
           {books.length === 0 ? (
             <div className="card rounded-2xl p-8 text-center">
-              <p className="text-3xl">📚</p>
+              <Icon name="reading" size={34} className="mx-auto text-gold" />
               <p className="mt-2 font-kufi font-bold text-plum-800">
                 لا توجد كتب قراءة بعد
               </p>
@@ -483,7 +589,7 @@ export function StudentHome() {
                       href={`/book/${b.id}`}
                       className="name-box flex items-center gap-3 rounded-xl px-5 py-4 text-start transition active:scale-[0.99]"
                     >
-                      <span className="text-2xl">📖</span>
+                      <Icon name="reading" size={24} className="shrink-0 text-white/90" />
                       <span className="font-kufi text-lg font-semibold text-white">
                         {b.title}
                       </span>
@@ -498,14 +604,14 @@ export function StudentHome() {
                       >
                         {ts.seg.isExam ? (
                           <span className="font-bold">
-                            📝 {ts.when === "today" ? "اليوم اختبار!" : "اختبار"}{" "}
+                            {ts.when === "today" ? "اليوم اختبار!" : "اختبار"}{" "}
                             <span className="font-normal opacity-90">
                               — {segDateLabel(ts.seg.date)}
                             </span>
                           </span>
                         ) : (
                           <span className="font-bold">
-                            📅 {ts.when === "today" ? "مهمة اليوم" : "التالي"}:
+                            {ts.when === "today" ? "مهمة اليوم" : "التالي"}:
                             صفحات {ar(ts.seg.fromPage)}–{ar(ts.seg.toPage)}{" "}
                             <span className="font-normal opacity-80">
                               ({segDateLabel(ts.seg.date)})
@@ -533,27 +639,8 @@ export function StudentHome() {
       )}
 
       {/* شاشة القرآن */}
-      {tab === "quran" && (
+      {!home && tab === "quran" && (
         <section>
-          {/* أقسام القرآن — تخفيف الازدحام: كل شاشة تعرض القليل المريح */}
-          <div className="mb-4 flex gap-1 rounded-2xl bg-cream p-1">
-            {QURAN_SECTIONS.filter((s) => s.key !== "review" || reviewOn).map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => setQuranSec(s.key)}
-                className={`flex flex-1 items-center justify-center gap-0.5 rounded-xl px-0.5 py-2 font-kufi text-[13px] font-bold transition ${
-                  quranSec === s.key
-                    ? "bg-white text-plum-800 shadow-sm"
-                    : "text-silver-600"
-                }`}
-              >
-                <span>{s.icon}</span>
-                {s.label}
-              </button>
-            ))}
-          </div>
-
           {/* 📅 خطتي (أولاً): الترحيب ثم مطلوب اللقاء القادم ثم سجلّ التسميع، وبعدها خطة الفصل أدناه */}
           {quranSec === "plan" && (
             <>
@@ -596,19 +683,19 @@ export function StudentHome() {
               (() => {
                 const s = schedule[curIdx - 1];
                 return (
-                  <div className="mb-4 rounded-2xl border-2 border-plum-500 bg-plum-50 p-4">
+                  <div className="mb-4 rounded-2xl border border-gold/40 bg-white p-4">
                     <div className="flex items-center justify-between">
                       <span className="font-kufi text-base font-bold text-plum-800">
-                        📌 مطلوب اللقاء القادم
+                        مطلوب اللقاء القادم
                       </span>
                       <span className="rounded-full bg-plum-600 px-2.5 py-0.5 text-xs font-bold text-white">
                         لقاء {ar(s.n)} · {formatSchedDate(s.date)}
                       </span>
                     </div>
                     {partOn(me.plan, "hifz") && (
-                    <div className="mt-3 rounded-xl bg-white p-3 text-center shadow-sm">
+                    <div className="mt-3 rounded-xl bg-gold/10 p-3 text-center">
                       <p className="text-[11px] font-bold text-silver-600">
-                        📖 الحفظ الجديد (من حيث وصلتِ فعلاً)
+                        الحفظ الجديد (من حيث وصلتِ فعلاً)
                       </p>
                       <p className="mt-0.5 font-kufi text-lg font-bold text-plum-800">
                         {prog.nextHifzLabel ||
@@ -617,16 +704,16 @@ export function StudentHome() {
                       </p>
                       {prog.currentTasmiLabel && (
                         <p className="mt-1 text-[10px] font-bold text-silver-500">
-                          📍 آخر ما حفظتِ: {prog.currentTasmiLabel}
+                          آخر ما حفظتِ: {prog.currentTasmiLabel}
                         </p>
                       )}
                     </div>
                     )}
                     {partOn(me.plan, "murajaah") && (
-                    <div className="mt-2 rounded-xl bg-white p-3 text-center">
+                    <div className="mt-2 rounded-xl bg-gold/10 p-3 text-center">
                       <p className="text-[11px] font-bold text-silver-600">
-                        🔁 المراجعة (من حيث وصلتِ فعلاً)
-                        {prog.murCycle > 1 && <span className="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">🔄 الدورة {ar(prog.murCycle)}</span>}
+                        المراجعة (من حيث وصلتِ فعلاً)
+                        {prog.murCycle > 1 && <span className="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">الدورة {ar(prog.murCycle)}</span>}
                       </p>
                       <p className="mt-0.5 font-kufi text-lg font-bold text-plum-700">
                         {prog.nextMurLabel ||
@@ -635,7 +722,7 @@ export function StudentHome() {
                       </p>
                       {prog.currentMurLabel && (
                         <p className="mt-1 text-[10px] font-bold text-silver-500">
-                          📍 آخر ما راجعتِ: {prog.currentMurLabel}
+                          آخر ما راجعتِ: {prog.currentMurLabel}
                         </p>
                       )}
                     </div>
@@ -648,7 +735,7 @@ export function StudentHome() {
                       }}
                       className="mx-auto mt-3 flex items-center gap-1.5 rounded-full bg-plum-600 px-4 py-2 font-kufi text-sm font-bold text-white shadow active:scale-95"
                     >
-                      🎧 اسمعيه في مسمّعي
+                      اسمعيه في مسمّعي
                     </button>
                   </div>
                 );
@@ -675,6 +762,9 @@ export function StudentHome() {
               studentId={me.id}
               halaqa={halaqa}
               prog={prog}
+              openOn={openOn}
+              onOpened={() => setOpenOn(null)}
+              onExitHome={goHome}
               onListen={(from, to) => {
                 setListenRange({ from, to, n: Date.now() });
                 setQuranSec("listen");
@@ -711,13 +801,13 @@ export function StudentHome() {
                 }
                 className="mb-3 w-full rounded-xl bg-plum-600 py-2.5 font-kufi text-sm font-bold text-white transition active:scale-[0.98]"
               >
-                🖨️ طباعة جدولي
+                طباعة جدولي
               </button>
 
               {/* التقدّم في الفصل */}
               <div className="card mb-3 rounded-2xl p-4">
                 <div className="mb-1 flex items-center justify-between text-sm font-bold">
-                  <span className="text-plum-800">📅 لقاءات الفصل</span>
+                  <span className="text-plum-800">لقاءات الفصل</span>
                   <span className="text-plum-700">
                     {ar(passed)} / {ar(schedule.length)}
                   </span>
@@ -738,7 +828,7 @@ export function StudentHome() {
                         {x.on ? ar(x.v ?? 0) : "—"}
                       </p>
                       <p className="text-[11px] font-bold text-silver-600">
-                        {x.i} {x.l} ({PLAN_UNITS.find((u) => u.key === x.u)?.label ?? "وجه"})
+                        {x.l} ({PLAN_UNITS.find((u) => u.key === x.u)?.label ?? "وجه"})
                       </p>
                     </div>
                   ))}
@@ -809,7 +899,6 @@ export function StudentHome() {
                               isCur ? "text-white" : "text-plum-800"
                             }`}
                           >
-                            📖{" "}
                             {tasmiLabel
                               ? `سمّعتِ: ${tasmiLabel}`
                               : hifzPlan ||
@@ -823,7 +912,7 @@ export function StudentHome() {
                                 isCur ? "text-white/85" : "text-silver-600"
                               }`}
                             >
-                              📌 تثبيت{" "}
+                              تثبيت{" "}
                               {att && thLabel
                                 ? `سمّعتِ: ${thLabel}`
                                 : tathbitPlan ||
@@ -837,7 +926,7 @@ export function StudentHome() {
                               isCur ? "text-white/85" : "text-silver-600"
                             }`}
                           >
-                            🔁 مراجعة{" "}
+                            مراجعة{" "}
                             {att && murLabel
                               ? `سمّعتِ: ${murLabel}`
                               : murPlan ||
@@ -848,7 +937,7 @@ export function StudentHome() {
                         </>
                       )}
                       {log?.note && (
-                        <p className={`mt-1 text-[11px] ${isCur ? "text-white/85" : "text-amber-800"}`}>📝 {log.note}</p>
+                        <p className={`mt-1 text-[11px] ${isCur ? "text-white/85" : "text-amber-800"}`}>{log.note}</p>
                       )}
                     </div>
                   );
@@ -889,11 +978,11 @@ export function StudentHome() {
       )}
 
       {/* شاشة التجويد — دروس فيديو/PDF مع أسئلة */}
-      {tab === "tajweed" && !settings.hideTajweed && (
+      {!home && tab === "tajweed" && !settings.hideTajweed && (
         <section>
           {tajweed.length === 0 ? (
             <div className="card rounded-2xl p-8 text-center">
-              <p className="text-3xl">📿</p>
+              <Icon name="tajweed" size={34} className="mx-auto text-gold" />
               <p className="mt-2 font-kufi font-bold text-plum-800">
                 لا توجد دروس تجويد حالياً
               </p>
@@ -913,9 +1002,7 @@ export function StudentHome() {
                       href={`/tajweed/${l.id}`}
                       className="name-box flex items-center gap-3 rounded-xl px-5 py-4 text-start transition active:scale-[0.99]"
                     >
-                      <span className="text-2xl">
-                        {l.kind === "video" ? "🎬" : "📄"}
-                      </span>
+                      <Icon name={l.kind === "video" ? "video" : "doc"} size={24} className="shrink-0 text-white/90" />
                       <span className="min-w-0 flex-1 font-kufi text-lg font-semibold text-white">
                         {l.title}
                       </span>
@@ -927,7 +1014,7 @@ export function StudentHome() {
                               : "bg-white/20 text-white"
                           }`}
                         >
-                          {res.score === res.total ? "🌟 " : "📝 "}
+                          
                           {ar(res.score)}/{ar(res.total)}
                         </span>
                       )}
@@ -942,7 +1029,7 @@ export function StudentHome() {
                             : "bg-plum-600 text-white"
                         }`}
                       >
-                        📝 {res ? "أعيدي حلّ الأسئلة" : "حُلّي أسئلة الدرس"} (
+                        {res ? "أعيدي حلّ الأسئلة" : "حُلّي أسئلة الدرس"} (
                         {ar(l.questions.length)})
                       </button>
                     )}
@@ -956,7 +1043,7 @@ export function StudentHome() {
           <Sheet
             open={quizFor !== null}
             onClose={() => setQuizFor(null)}
-            title="📝 أسئلة الدرس"
+            title="أسئلة الدرس"
           >
             {(() => {
               const l = tajweed.find((x) => x.id === quizFor);
@@ -967,27 +1054,15 @@ export function StudentHome() {
       )}
 
       {/* شاشة السباق — منافسة على مستوى مسجد الطالبة */}
-      {tab === "race" && (
+      {!home && tab === "race" && (
         <section>
           <RaceAndStars myId={me.id} defaultHalaqa={halaqa?.id} />
         </section>
       )}
 
       {/* شاشة الإشعارات — الأرشيف كاملاً */}
-      {tab === "notifications" && (
+      {!home && tab === "notifications" && (
         <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-kufi text-lg font-bold text-plum-800">
-              🔔 الإشعارات
-            </h2>
-            <button
-              type="button"
-              onClick={() => setTab("quran")}
-              className="rounded-full bg-cream px-3 py-1.5 text-xs font-bold text-plum-700"
-            >
-              → رجوع
-            </button>
-          </div>
           <PushToggle owner={{ studentId: me.id, halaqaId: me.halaqaId }} />
           <NotificationsCenter
             halaqaIds={myHalaqaIds}
@@ -999,20 +1074,83 @@ export function StudentHome() {
       )}
 
       {/* الدعم الفني والاقتراحات */}
-      <SupportBox studentId={me.id} />
+      {home && <SupportBox studentId={me.id} />}
 
-      <button
-        type="button"
-        onClick={logout}
-        className="mx-auto mt-4 block text-sm font-bold text-silver-600 underline"
-      >
-        🚪 تسجيل الخروج
-      </button>
+      {home && (
+        <button
+          type="button"
+          onClick={logout}
+          className="mx-auto mt-4 block text-sm font-bold text-silver-600 underline"
+        >
+          تسجيل الخروج
+        </button>
+      )}
     </main>
   );
 }
 
 /** عبارات ترحيب تتبدّل عند كل دخول */
+/** 🏠 شبكة الأقسام: الأهم أكبر، وكل مربع يفتح قسمه */
+function HomeTiles({
+  studentId,
+  halaqa,
+  prog,
+  go,
+  hideReading,
+  hideTajweed,
+}: {
+  studentId: string;
+  halaqa: Parameters<typeof useReviewBrief>[1];
+  prog: Parameters<typeof useReviewBrief>[2];
+  go: (t: StudentTab, sec?: QuranSec, on?: "quiz" | "notes") => void;
+  hideReading: boolean;
+  hideTajweed: boolean;
+}) {
+  const brief = useReviewBrief(studentId, halaqa, prog, 0);
+  const n = brief?.notes ?? 0;
+  // تسعة مربعات متساوية، وتحت كل واحد حالته
+  const tiles: { name: IconName; label: string; sub: string; on: () => void; badge?: number }[] = [
+    { name: "plan", label: "خطتي", sub: "جدول لقاءاتي", on: () => go("quran", "plan") },
+    { name: "review", label: "مراجعتي", sub: brief?.line ?? "", on: () => go("quran", "review") },
+    { name: "quiz", label: "اختبري نفسكِ", sub: brief?.quiz ?? "", on: () => go("quran", "review", "quiz") },
+    {
+      name: "notes",
+      label: "أخطائي",
+      sub: !n ? "مواضع تعثّري" : n === 1 ? "موضع واحد" : n === 2 ? "موضعان" : `${ar(n)} ${n <= 10 ? "مواضع" : "موضعاً"}`,
+      on: () => go("quran", "review", "notes"),
+      badge: n,
+    },
+    { name: "listen", label: "مسمّعي", sub: "استماع وتكرار", on: () => go("quran", "listen") },
+    { name: "journey", label: "رحلتي", sub: "خريطة حفظي", on: () => go("quran", "journey") },
+    ...(hideReading ? [] : [{ name: "reading" as IconName, label: "القراءة", sub: "كتبي وأورادي", on: () => go("reading") }]),
+    ...(hideTajweed ? [] : [{ name: "tajweed" as IconName, label: "التجويد", sub: "دروسي", on: () => go("tajweed") }]),
+    { name: "race", label: "السباق", sub: "ترتيب الحلقة", on: () => go("race") },
+  ];
+  return (
+    <div className="mb-6 mt-3 grid grid-cols-3 gap-2.5">
+      {tiles.map((x) => (
+        <button
+          key={x.name}
+          type="button"
+          onClick={x.on}
+          className="relative flex flex-col items-center justify-start rounded-2xl border border-gold/30 bg-white px-1 py-3 text-center transition active:scale-[0.98]"
+        >
+          {!!x.badge && (
+            <span className="absolute start-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-white">
+              {ar(x.badge)}
+            </span>
+          )}
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+            <Icon name={x.name} size={22} />
+          </span>
+          <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">{x.label}</span>
+          <span className="mt-0.5 block min-h-4 text-[10.5px] leading-tight text-silver-600">{x.sub}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const WELCOME_PHRASES = [
   "طوبى لكِ يا حاملة القرآن",
   "«خَيْرُكُم مَن تَعَلَّمَ القُرآنَ وعَلَّمَه»",

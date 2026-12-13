@@ -168,10 +168,10 @@ export function MemorizePanel({
   const rangeText = (r: { from: Pos; to: Pos } | null) =>
     r ? `${refLabel(r.from.surah, r.from.ayah)} ← ${refLabel(r.to.surah, r.to.ayah)}` : "";
   const presets = [
-    { key: "hifz", label: "📖 الحفظ" },
-    { key: "tathbit", label: "📌 التثبيت" },
-    { key: "muraja", label: "🔁 المراجعة" },
-    { key: "custom", label: "✏️ أختار" },
+    { key: "hifz", label: "الحفظ" },
+    { key: "tathbit", label: "التثبيت" },
+    { key: "muraja", label: "المراجعة" },
+    { key: "custom", label: "أختار" },
   ].filter(
     // الأقسام الملغاة عن الطالبة هذا الفصل لا تظهر
     (p) =>
@@ -218,7 +218,7 @@ export function MemorizePanel({
   /** ⚙️ في إعدادات التلاوة: ماذا يتكرر؟ */
   const repeatUi = wardRange ? (
     <div>
-      <p className="mb-1.5 text-xs font-bold text-plum-700">🔁 مقدار التكرار</p>
+      <p className="mb-1.5 text-xs font-bold text-plum-700">مقدار التكرار</p>
       <div className="grid grid-cols-4 gap-1.5">
         {UNITS.map((u) => (
           <button
@@ -259,7 +259,7 @@ export function MemorizePanel({
           onClick={onBack}
           className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-plum-200 bg-plum-50 py-2.5 font-kufi text-sm font-bold text-plum-700 active:scale-[0.99]"
         >
-          🏁 رجوع إلى مراجعتي لتقييم المقطع
+          رجوع إلى مراجعتي لتقييم المقطع
         </button>
       )}
       {/* 🔍 البحث */}
@@ -267,7 +267,7 @@ export function MemorizePanel({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="🔍 كلمة من القرآن أو رقم صفحة"
+          placeholder="كلمة من القرآن أو رقم صفحة"
           className="min-w-0 flex-1 rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold text-ink"
           inputMode="search"
           enterKeyHint="search"
@@ -296,7 +296,7 @@ export function MemorizePanel({
                   className="rounded-xl bg-cream/70 px-3 py-2 text-start active:scale-[0.99]"
                 >
                   <span className="flex items-center justify-between gap-2 text-[11px] font-bold text-plum-700">
-                    <span>📖 {refLabel(h.surah, h.ayah)}</span>
+                    <span>{refLabel(h.surah, h.ayah)}</span>
                     <span className="text-silver-600">صفحة {ar(displayPageOf(h.surah, h.ayah))}</span>
                   </span>
                   <span className="mt-0.5 line-clamp-2 text-sm text-ink">{h.text}</span>
@@ -326,12 +326,12 @@ export function MemorizePanel({
         ))}
       </div>
       {preset !== "custom" && wardRange && (
-        <p className="mb-2 text-center text-xs font-bold text-plum-700">📍 {rangeText(wardRange)}</p>
+        <p className="mb-2 text-center text-xs font-bold text-plum-700">{rangeText(wardRange)}</p>
       )}
 
       {piece && (
         <p className="-mt-1 mb-3 text-center text-xs font-bold text-amber-800">
-          🔁 يتكرر {piece.label.split(" · ")[0]}: {rangeText(piece)}
+          يتكرر {piece.label.split(" · ")[0]}: {rangeText(piece)}
         </p>
       )}
 
@@ -401,7 +401,7 @@ export function MemorizePanel({
             {preset === "muraja" ? "لا توجد مراجعة في خطتكِ" : preset === "tathbit" ? "لا يوجد تثبيت بعد — يظهر بعد أول تسميع" : "لم يُحدَّد وردكِ بعد"}
           </p>
           <p className="mt-1 text-sm text-silver-600">
-            اختاري «✏️ أختار» لتسمعي أي مقطع تريدينه
+            اختاري «أختار» لتسمعي أي مقطع تريدينه
           </p>
         </div>
       ) : null}

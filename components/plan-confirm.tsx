@@ -71,7 +71,7 @@ export function PlanConfirmGate({
       <div className="mb-5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="الماهر" className="mx-auto mb-3 h-16 w-auto" />
-        <h1 className="font-kufi text-2xl font-bold text-plum-800">📋 تأكيد خطة الفصل</h1>
+        <h1 className="font-kufi text-2xl font-bold text-plum-800">تأكيد خطة الفصل</h1>
         <p className="mt-2 rounded-xl bg-plum-50 px-4 py-2.5 text-sm font-bold text-plum-700">
           {student.name} 🌸 — هذه خطتكِ في {halaqaTitle(halaqa)}
           {termLabel && (
@@ -84,7 +84,7 @@ export function PlanConfirmGate({
         <div className="grid gap-2">
           {rows.map((r) => (
             <div key={r.label} className="flex items-center gap-3 rounded-xl bg-cream/70 px-3 py-2.5">
-              <span className="text-xl">{r.icon}</span>
+              <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block text-[11px] font-bold text-silver-600">{r.label}</span>
                 <span className="block font-kufi text-base font-bold text-plum-800">{r.value}</span>
@@ -99,7 +99,7 @@ export function PlanConfirmGate({
 
       {adminReply && (
         <div className="mt-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4">
-          <p className="text-xs font-bold text-emerald-800">💬 ردّ الإدارة على ملاحظتكِ</p>
+          <p className="text-xs font-bold text-emerald-800">ردّ الإدارة على ملاحظتكِ</p>
           <p className="mt-1 text-sm font-medium text-ink">{adminReply.reply}</p>
           <p className="mt-1 text-[11px] text-emerald-700">راجعي الخطة أعلاه ثم أكّديها، أو أرسلي ملاحظة جديدة</p>
         </div>
@@ -108,7 +108,7 @@ export function PlanConfirmGate({
       {!reporting ? (
         <div className="mt-5 grid gap-2">
           <PrimaryBtn onClick={confirm} className={busy ? "opacity-60" : ""}>
-            {busy ? "⏳ جاري الحفظ…" : "✅ الخطة صحيحة"}
+            {busy ? "جاري الحفظ…" : "✅ الخطة صحيحة"}
           </PrimaryBtn>
           <button
             type="button"

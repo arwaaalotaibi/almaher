@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./icons";
 import { useCallback, useEffect, useState } from "react";
 import { type Book } from "@/lib/store";
 import {
@@ -95,7 +96,7 @@ export function BookQuotes({
     <section>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-kufi text-lg font-bold text-plum-800">
-          💬 اقتباسات الطالبات
+          اقتباسات الطالبات
           {quotes && quotes.length > 0 && (
             <span className="ms-1.5 text-xs font-bold text-silver-600">
               ({ar(quotes.length)})
@@ -119,7 +120,7 @@ export function BookQuotes({
         </div>
       ) : quotes.length === 0 ? (
         <div className="card rounded-2xl p-6 text-center">
-          <p className="text-3xl">💬</p>
+          <Icon name="chat" size={34} className="mx-auto text-gold" />
           <p className="mt-2 font-kufi font-bold text-plum-800">لا اقتباسات بعد</p>
           <p className="mt-1 text-sm text-silver-600">
             {studentId
@@ -147,7 +148,7 @@ export function BookQuotes({
                   <p className="mt-2 flex flex-wrap gap-1.5">
                     {!bookId && q.bookTitle && (
                       <span className="rounded-lg bg-plum-100 px-2 py-0.5 text-[11px] font-bold text-plum-700">
-                        📖 {q.bookTitle}
+                        {q.bookTitle}
                       </span>
                     )}
                     {q.page ? (
@@ -179,7 +180,7 @@ export function BookQuotes({
                         aria-label="حذف الاقتباس"
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-cream text-sm text-silver-600"
                       >
-                        🗑️
+                        <Icon name="trash" size={16} />
                       </button>
                     )}
                     <button
@@ -269,14 +270,14 @@ function QuoteComposer({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="💬 اقتباس جديد">
+    <Sheet open={open} onClose={onClose} title="اقتباس جديد">
       <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2.5 text-xs font-bold text-plum-700">
         انقلي العبارة كما هي في الكتاب، وسيظهر الاقتباس باسمكِ لكل الطالبات 🌸
       </p>
 
       {!bookId && (
         <label className="mb-3 block">
-          <span className="mb-1 block text-sm font-bold text-plum-700">📖 الكتاب</span>
+          <span className="mb-1 block text-sm font-bold text-plum-700">الكتاب</span>
           <select
             className={inputCls}
             value={book}
@@ -293,7 +294,7 @@ function QuoteComposer({
 
       <label className="mb-3 block">
         <span className="mb-1 block text-sm font-bold text-plum-700">
-          📄 رقم الصفحة <span className="font-normal text-silver-600">(اختياري)</span>
+          رقم الصفحة <span className="font-normal text-silver-600">(اختياري)</span>
         </span>
         <input
           inputMode="numeric"

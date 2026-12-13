@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** لتفادي اختلاف SSR عن localStorage — نعرض المحتوى بعد التركيب */
 export function useHydrated(): boolean {
@@ -96,6 +96,85 @@ export function Sheet({
           </button>
         </div>
         {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * شاشة كاملة برأس برقوقي وسهم رجوع (تصميم القوس).
+ * زر الرجوع في الجهاز يغلقها: تُضاف خطوة في السجل عند فتحها وتُزال عند إغلاقها.
+ */
+export function FullSheet({
+  onClose,
+  children,
+  title,
+  icon,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+  title: string;
+  icon?: ReactNode;
+}) {
+  const alive = useRef(false);
+  const pushed = useRef(false);
+  const popped = useRef(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    alive.current = true;
+    if (!pushed.current) {
+      pushed.current = true;
+      window.history.pushState({ full: 1 }, "", window.location.href);
+    }
+    const onPop = () => {
+      popped.current = true;
+      close.current();
+    };
+    window.addEventListener("popstate", onPop);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      alive.current = false;
+      window.removeEventListener("popstate", onPop);
+      document.body.style.overflow = prev;
+      // أُغلقت من داخلها لا بزر الرجوع: تُزال خطوتها من السجل
+      window.setTimeout(() => {
+        if (!alive.current && !popped.current) window.history.back();
+      }, 0);
+    };
+  }, []);
+  return (
+    <div className="student-ui fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-cream" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="mx-auto max-w-2xl">
+        <div className="relative overflow-hidden rounded-b-[26px] px-4 pb-5 pt-6 text-white" style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}>
+          <svg className="absolute inset-0 h-full w-full" aria-hidden="true">
+            <defs>
+              <pattern id="full-pat" width="44" height="44" patternUnits="userSpaceOnUse">
+                <g fill="none" stroke="#e6cf9a" strokeWidth="1" opacity=".22">
+                  <rect x="10" y="10" width="24" height="24" />
+                  <rect x="10" y="10" width="24" height="24" transform="rotate(45 22 22)" />
+                </g>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#full-pat)" />
+          </svg>
+          <div className="relative flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => window.history.back()}
+              aria-label="رجوع"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 transition active:scale-95"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+            {icon && <span className="text-gold">{icon}</span>}
+            <h2 className="min-w-0 flex-1 truncate font-kufi text-xl font-bold">{title}</h2>
+          </div>
+        </div>
+        <div className="px-4 pb-16 pt-5">{children}</div>
       </div>
     </div>
   );

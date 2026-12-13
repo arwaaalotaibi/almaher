@@ -56,7 +56,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
         onClick={() => setOpen(true)}
         className="card mx-auto mt-8 flex items-center gap-2 rounded-full px-5 py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-[0.98]"
       >
-        🛟 الدعم والاقتراحات
+        الدعم والاقتراحات
         {unreadAdmin > 0 && (
           <span className="rounded-full bg-plum-600 px-2 py-0.5 text-[10px] font-bold text-white">
             ✉️ رسالة من الإدارة
@@ -72,7 +72,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
-        title="🛟 الدعم والاقتراحات"
+        title="الدعم والاقتراحات"
       >
         <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2.5 text-xs font-bold text-plum-700">
           واجهتك مشكلة في التطبيق؟ عندك فكرة تطوّره؟ اكتبيها وستصل الإدارة
@@ -146,7 +146,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
                             : "bg-amber-100 text-amber-700"
                         }`}
                       >
-                        {m.status === "done" ? "تم الرد ✓" : "قيد المراجعة ⏳"}
+                        {m.status === "done" ? "تم الرد ✓" : "قيد المراجعة"}
                       </span>
                     </div>
                     <p className="text-sm font-medium text-ink">{m.body}</p>

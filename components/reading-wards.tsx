@@ -52,7 +52,7 @@ export function ReadingWards({
       >
         <span className="min-w-0 flex-1">
           <span className="font-kufi text-sm font-bold text-plum-800">
-            📅 أورادي — تمّ {ar(doneCount)} من {ar(segs.length)}
+            أورادي — تمّ {ar(doneCount)} من {ar(segs.length)}
           </span>
           <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-cream-dark">
             <span
@@ -92,7 +92,7 @@ export function ReadingWards({
                   <span className="min-w-0">
                     <span className="font-kufi text-sm font-bold text-plum-800">
                       {s.isExam
-                        ? "📝 اختبار"
+                        ? "اختبار"
                         : `يوم ${ar(dayNo)} · صفحات ${ar(s.fromPage)}–${ar(s.toPage)}`}
                     </span>
                     <span className="block text-[11px] text-silver-600">
@@ -118,7 +118,7 @@ export function ReadingWards({
                         onClick={() => setQuizSeg(s)}
                         className="rounded-full bg-plum-600 px-2.5 py-1 text-[11px] font-bold text-white"
                       >
-                        📝 الأسئلة
+                        الأسئلة
                       </button>
                     )}
                     <button
@@ -150,8 +150,8 @@ export function ReadingWards({
         onClose={() => setQuizSeg(null)}
         title={
           quizSeg?.isExam
-            ? `📝 اختبار «${book.title}»`
-            : `📝 أسئلة صفحات ${ar(quizSeg?.fromPage ?? 0)}–${ar(quizSeg?.toPage ?? 0)}`
+            ? `اختبار «${book.title}»`
+            : `أسئلة صفحات ${ar(quizSeg?.fromPage ?? 0)}–${ar(quizSeg?.toPage ?? 0)}`
         }
       >
         {quizSeg && (

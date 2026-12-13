@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import {
   fetchWardAyahs,
@@ -470,7 +471,7 @@ export function Memorizer({
         className={`card flex items-center justify-center rounded-full text-plum-700 ${big ? "h-12 w-12 text-xl" : "h-11 w-11 text-lg"}`}
         aria-label="الآية التالية"
       >
-        ⏭
+        <Icon name="next" size={20} />
       </button>
       <button
         type="button"
@@ -478,7 +479,7 @@ export function Memorizer({
         className={`flex items-center justify-center rounded-full bg-plum-600 text-white shadow-lg transition active:scale-95 ${big ? "h-16 w-16 text-2xl" : "h-14 w-14 text-2xl"}`}
         aria-label={playing ? "إيقاف" : "تشغيل"}
       >
-        {preparing ? <span className="animate-pulse text-base">⏳</span> : playing ? "⏸" : "▶️"}
+        {preparing ? <span className="animate-pulse text-base">⏳</span> : playing ? <Icon name="pause" size={26} /> : <Icon name="play" size={26} />}
       </button>
       <button
         type="button"
@@ -486,7 +487,7 @@ export function Memorizer({
         className={`card flex items-center justify-center rounded-full text-plum-700 ${big ? "h-12 w-12 text-xl" : "h-11 w-11 text-lg"}`}
         aria-label="الآية السابقة"
       >
-        ⏮
+        <Icon name="prev" size={20} />
       </button>
     </div>
   );
@@ -516,7 +517,7 @@ export function Memorizer({
           </span>
           <span className="flex shrink-0 gap-1.5">
             <button type="button" onClick={resumeGo} className="rounded-full bg-plum-600 px-3 py-1.5 text-xs font-bold text-white shadow">
-              ▶️ أكملي
+              أكملي
             </button>
             <button
               type="button"
@@ -541,8 +542,8 @@ export function Memorizer({
         <div className="flex gap-1 rounded-full bg-cream p-0.5">
           {(
             [
-              { v: "page", label: "📖 المصحف" },
-              { v: "text", label: "🔤 الآية" },
+              { v: "page", label: "المصحف" },
+              { v: "text", label: "الآية" },
             ] as const
           ).map((o) => (
             <button
@@ -571,7 +572,7 @@ export function Memorizer({
               hide ? "bg-plum-600 text-white" : "bg-cream text-plum-700"
             }`}
           >
-            🎯 اختبري نفسك
+            اختبري نفسك
           </button>
           {view === "page" && (
             <button
@@ -579,7 +580,7 @@ export function Memorizer({
               onClick={() => setFull(true)}
               className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-plum-700"
             >
-              ⛶ تكبير
+              تكبير
             </button>
           )}
         </div>
@@ -627,7 +628,7 @@ export function Memorizer({
                   {cur.text.split(" ")[0]} …
                 </span>
               )}
-              <span className="text-sm font-bold text-amber-800">🎯 الآية مخفية — سمّعيها ثم اضغطي لكشفها</span>
+              <span className="text-sm font-bold text-amber-800">الآية مخفية — سمّعيها ثم اضغطي لكشفها</span>
             </button>
           ) : (
             <p className="font-body text-2xl font-medium leading-[2.3] text-ink" dir="rtl">

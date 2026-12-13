@@ -41,7 +41,7 @@ export function TermPlanCard({ tp, voice = "student", className = "card" }: { tp
   return (
     <div className={`${className} mb-3 rounded-2xl p-4`}>
       <div className="flex items-center justify-between text-sm font-bold">
-        <span className="text-plum-800">🎯 إنجاز خطة الفصل</span>
+        <span className="text-plum-800">إنجاز خطة الفصل</span>
         <span className={`rounded-full px-2.5 py-0.5 text-xs ${done ? "bg-emerald-50 text-emerald-700" : "bg-cream text-plum-700"}`}>الإجمالي {ar(totalPct)}٪</span>
       </div>
       <div className="mt-3 grid gap-2">
@@ -54,7 +54,7 @@ export function TermPlanCard({ tp, voice = "student", className = "card" }: { tp
             <div key={x.l} className="rounded-xl bg-plum-50 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-kufi text-sm font-bold text-plum-800">
-                  {x.i} {x.l}
+                  {x.l}
                 </span>
                 <span className={`font-kufi text-xl font-bold ${full ? "text-emerald-700" : "text-plum-800"}`}>
                   {ar(pct)}٪ <span className="text-[11px] font-bold text-silver-600">من ١٠٠</span>
@@ -86,7 +86,7 @@ export function TermPlanCard({ tp, voice = "student", className = "card" }: { tp
       </p>
       {catchUp && (
         <p className={`mt-2 rounded-xl px-3 py-2 text-center text-xs font-bold ${behind.length ? "bg-amber-50 text-amber-800" : "bg-cream text-plum-700"}`}>
-          ⏱️ {catchUp}
+          {catchUp}
         </p>
       )}
     </div>

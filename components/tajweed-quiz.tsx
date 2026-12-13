@@ -24,7 +24,7 @@ export function TajweedQuiz({
   return (
     <div className="card rounded-2xl p-4">
       <p className="mb-3 font-kufi text-base font-bold text-plum-800">
-        📝 أسئلة الدرس
+        أسئلة الدرس
       </p>
       <QuizRunner
         questions={lesson.questions}
