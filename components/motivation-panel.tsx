@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { computeProgress, juzLabel } from "@/lib/progress";
 import {
   byFaces,
@@ -16,7 +17,7 @@ import {
   type Student,
 } from "@/lib/store";
 import { TermTrack } from "./term-track";
-import { ladderPos, SurahLadder, surahCountLabel } from "./surah-ladder";
+import { ladderPos, SurahLadder, surahCountLabel, useSeen } from "./surah-ladder";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 
@@ -193,6 +194,28 @@ function TermRaceCard({
   );
 }
 
+/** رقم يعدّ من الصفر إلى قيمته عند فتح الشاشة (ثابت لمن فعّلت «تقليل الحركة») */
+function CountUp({ to }: { to: number }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (to <= 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setV(to);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const dur = Math.min(1400, 600 + to * 40);
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{ar(v)}</>;
+}
+
 /** لوحة «رحلتي مع القرآن» — تقدّم الطالبة وتحفيزها بتنافس مع نفسها */
 export function MotivationPanel({
   student,
@@ -202,6 +225,7 @@ export function MotivationPanel({
   halaqa?: Halaqa;
 }) {
   const { recitations, settings } = useApp();
+  const dots = useSeen<HTMLDivElement>();
   const p = computeProgress(student, recitations, halaqa);
 
   // مسار الفصل: نقاط اللقاءات + المحطتان الذهبيتان (السرد والاختبار)
@@ -283,12 +307,12 @@ export function MotivationPanel({
       <div className="rj-arch card mx-auto w-[88%] max-w-sm rounded-b-3xl rounded-t-[140px] px-6 pb-4 pt-9 text-center">
         {doneJuz > 0 ? (
           <>
-            <p className="font-kufi text-6xl font-bold leading-none text-plum-800">{ar(doneJuz)}</p>
+            <p className="font-kufi text-6xl font-bold leading-none text-plum-800"><CountUp to={doneJuz} /></p>
             <p className="mt-1.5 font-kufi text-base font-bold text-gold">{doneJuz === 1 ? "جزء أتممتِه" : doneJuz === 2 ? "جزءان أتممتِهما" : `${juzWord} أتممتِها`}</p>
           </>
         ) : (
           <>
-            <p className="font-kufi text-6xl font-bold leading-none text-plum-800">{ar(p.juzPct)}٪</p>
+            <p className="font-kufi text-6xl font-bold leading-none text-plum-800"><CountUp to={p.juzPct} />٪</p>
             <p className="mt-1.5 font-kufi text-base font-bold text-gold">من {jl}</p>
           </>
         )}
@@ -328,7 +352,7 @@ export function MotivationPanel({
       {/* ③ خريطة الأجزاء: ثلاثون دائرة في اتجاه حفظها */}
       {heading("خريطة الأجزاء", `${ar(doneJuz)} من ٣٠`)}
       <div className="card rounded-2xl px-3 py-3">
-        <div className="grid grid-cols-10 gap-1.5">
+        <div ref={dots.ref} className="grid grid-cols-10 gap-1.5">
           {Array.from({ length: 30 }, (_, i) => {
             const n = p.desc ? 30 - i : i + 1;
             const done = i < doneJuz;
@@ -339,9 +363,18 @@ export function MotivationPanel({
                 key={n}
                 title={juzLabel(n)}
                 className={`flex aspect-square items-center justify-center rounded-full border text-[9px] font-bold ${
-                  done ? "border-gold bg-gold text-white" : cur ? "rj-juz-cur border-gold text-plum-800" : goal ? "border-plum-600 text-plum-700" : "border-cream-dark text-silver-500"
+                  done ? "rj-dot border-gold bg-gold text-white" : cur ? "rj-dot rj-juz-cur border-gold text-plum-800" : goal ? "border-plum-600 text-plum-700" : "border-cream-dark text-silver-500"
                 }`}
-                style={cur ? { ["--rj-p" as string]: `${Math.max(8, p.juzPct)}%` } : undefined}
+                style={
+                  done || cur
+                    ? {
+                        // تضيء بالترتيب، وجزؤها الحالي آخرها
+                        animationPlayState: dots.play,
+                        animationDelay: `${0.25 + i * Math.min(0.07, 1.4 / Math.max(1, doneJuz))}s`,
+                        ...(cur ? { ["--rj-p" as string]: `${Math.max(8, p.juzPct)}%` } : {}),
+                      }
+                    : undefined
+                }
               >
                 {ar(n)}
               </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { surahName } from "@/lib/mushaf";
 import { surahLastAyah } from "@/lib/hifz-path";
 
@@ -12,6 +12,31 @@ import { surahLastAyah } from "@/lib/hifz-path";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 const TOTAL = 114;
+
+/** الحركة تنتظر حتى يظهر العنصر على الشاشة: يُرجع مرجعاً وحالة تشغيل الحركة (متوقفة ما دام لم يُرَ بعد) */
+export function useSeen<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.6 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return { ref, play: (seen ? "running" : "paused") as "running" | "paused" };
+}
 
 export function surahCountLabel(n: number): string {
   if (n === 1) return "سورة واحدة";
@@ -90,6 +115,7 @@ export function SurahLadder({
   const nameAt = (k: number) => surahName(surahAt(k));
   const goalK = goalSurah ? (desc ? TOTAL - goalSurah : goalSurah - 1) : -1;
   const [showAll, setShowAll] = useState(false);
+  const seen = useSeen<HTMLDivElement>();
 
   // 🎉 احتفال عند إتمام سورة جديدة (مرة واحدة لكل درجة، لكل جهاز)
   const [party, setParty] = useState<{ from: number } | null>(null);
@@ -183,7 +209,7 @@ export function SurahLadder({
         )}
 
         {/* السلّم */}
-        <div className="relative mx-auto w-[52%] min-w-[170px] max-w-[220px]">
+        <div className={`relative mx-auto w-[52%] min-w-[170px] max-w-[220px]`}>
           <span className="sl-rail absolute -bottom-1 -top-1 left-0 w-2.5 rounded-full" />
           <span className="sl-rail absolute -bottom-1 -top-1 right-0 w-2.5 rounded-full" />
           {display.map((r, i) => {
@@ -204,10 +230,11 @@ export function SurahLadder({
               return (
                 <div key={r.k} className="relative flex items-center px-1" style={{ height: GAP }}>
                   <div
-                    className={`sl-done sl-in relative flex h-[34px] w-full items-center justify-center rounded-xl font-kufi text-sm font-bold ${
+                    className={`sl-done sl-gild relative flex h-[34px] w-full items-center justify-center rounded-xl font-kufi text-sm font-bold ${
                       justDone ? "sl-flash" : ""
                     }`}
-                    style={{ animationDelay: delay }}
+                    // 🪜 الصعود: الدرجات المُتمّة تتذهّب واحدة بعد الأخرى من الأسفل
+                    style={{ animationDelay: `${0.35 + (display.length - 1 - i) * 0.4}s`, animationPlayState: seen.play }}
                   >
                     {nameAt(r.k)}
                     <span className="absolute left-2.5 text-xs">✓</span>
@@ -233,10 +260,10 @@ export function SurahLadder({
               );
             // الحالية
             return (
-              <div key={r.k} className="relative flex items-center px-0.5" style={{ height: 64 }}>
+              <div key={r.k} ref={seen.ref} className="relative flex items-center px-0.5" style={{ height: 64 }}>
                 <div
-                  className="sl-cur sl-in relative flex h-[52px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl"
-                  style={{ animationDelay: delay }}
+                  className="sl-cur sl-cur-anim relative flex h-[52px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl"
+                  style={{ animationPlayState: seen.play }}
                 >
                   <div className="sl-fill absolute inset-y-0 right-0" style={{ width: `${pct * 100}%` }} />
                   <span className="relative font-kufi text-base font-bold leading-tight">سورة {nameAt(r.k)}</span>
@@ -245,7 +272,7 @@ export function SurahLadder({
                     {r.k === goalK && " · هدف الفصل"}
                   </span>
                 </div>
-                <span className="sl-bubble absolute -left-[78px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl px-1.5 py-1 text-[10.5px] font-bold">
+                <span style={{ animationDelay: "1.5s", animationPlayState: seen.play }} className="sl-bubble sl-fade absolute -left-[78px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl px-1.5 py-1 text-[10.5px] font-bold">
                   أنتِ هنا
                 </span>
               </div>
