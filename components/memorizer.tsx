@@ -95,6 +95,9 @@ export function Memorizer({
   const [view, setView] = useState<"page" | "text">("page"); // 📖 صفحة المصحف أو الآية مكبّرة
   const [full, setFull] = useState(false); // ⛶ الصفحة على كامل الشاشة
   const [browse, setBrowse] = useState<number | null>(null); // 📖 صفحة تتصفّحها الطالبة (غير صفحة التلاوة)
+  // 🌙 الوضع الهادئ: بعد ثوانٍ من التلاوة بلا لمس يبقى المصحف وزر التشغيل فقط، ولمسة تعيد الأدوات
+  const [calmOn, setCalmOn] = useState(true);
+  const [calm, setCalm] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const playIdx = phase === "link" ? linkPos : idx; // الآية التي تُسمع الآن
@@ -110,6 +113,7 @@ export function Memorizer({
       if (p.view === "page" || p.view === "text") setView(p.view);
       if (p.mode === "each" || p.mode === "link") setMode(p.mode);
       if (LOOPS.includes(p.loops)) setLoops(p.loops);
+      if (typeof p.calm === "boolean") setCalmOn(p.calm);
     } catch {
       /* نتجاهل */
     }
@@ -308,18 +312,42 @@ export function Memorizer({
   // عند انتقال التلاوة لآية أخرى تعود الصفحة إلى موضعها
   useEffect(() => setBrowse(null), [playIdx]);
 
+  // 🌙 الوضع الهادئ: يبدأ بعد ٨ ثوانٍ من التلاوة بلا لمس، وينتهي بتوقفها
+  useEffect(() => {
+    if (!playing) {
+      setCalm(false);
+      return;
+    }
+    if (!calmOn || calm || view !== "page" || sheet || full || hide) return;
+    let t = window.setTimeout(() => setCalm(true), 8000);
+    const reset = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setCalm(true), 8000);
+    };
+    const evs = ["pointerdown", "keydown", "scroll"] as const;
+    evs.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    return () => {
+      window.clearTimeout(t);
+      evs.forEach((e) => window.removeEventListener(e, reset));
+    };
+  }, [playing, calmOn, calm, view, sheet, full, hide]);
+
   // ⛶ إيقاف تمرير الصفحة خلف وضع ملء الشاشة، والخروج بزر الرجوع/Escape
   useEffect(() => {
-    if (!full) return;
+    if (!full && !calm) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setFull(false);
+      setCalm(false);
+    };
     window.addEventListener("keydown", k);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", k);
     };
-  }, [full]);
+  }, [full, calm]);
 
   // ⏩ السرعة: الافتراضية تبقى مع تغيّر مصدر الآية، والحالية للآية الجارية
   useEffect(() => {
@@ -822,6 +850,25 @@ export function Memorizer({
             {tile("prev", "الآية السابقة", () => jump(-1))}
             {tile("next", "الآية التالية", () => jump(1))}
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCalmOn(!calmOn);
+              savePrefs({ calm: !calmOn });
+            }}
+            className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-start text-sm font-bold transition ${
+              calmOn ? "border-plum-600 bg-plum-50 text-plum-800" : "border-cream-dark text-silver-600"
+            }`}
+          >
+            <span>الوضع الهادئ — تختفي الأدوات أثناء التلاوة ويبقى المصحف</span>
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 text-xs ${
+                calmOn ? "border-plum-600 bg-plum-600 text-white" : "border-silver-400 text-transparent"
+              }`}
+            >
+              ✓
+            </span>
+          </button>
           <label className="block">
             <span className="mb-1 block text-xs font-bold text-plum-700">القارئ</span>
             <select
@@ -862,6 +909,30 @@ export function Memorizer({
           </div>
         </div>
       </Sheet>
+
+      {/* 🌙 الوضع الهادئ: المصحف وزر التشغيل فقط — أي لمسة تعيد الأدوات */}
+      {calm && !full && (
+        <div className="fixed inset-0 z-[80] flex flex-col bg-cream px-2 pb-[max(env(safe-area-inset-bottom),10px)] pt-[max(env(safe-area-inset-top),10px)]">
+          <div className="min-h-0 flex-1">
+            <MushafPage fill swipeOnly page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} />
+          </div>
+          <div className="mx-1 mt-2 h-[3px] overflow-hidden rounded-full bg-cream-dark">
+            <div className="h-full bg-gold transition-all" style={{ width: `${progressPct}%` }} />
+          </div>
+          <p className="mt-1.5 h-14 truncate text-center text-[11px] font-bold text-silver-600">
+            {echoing ? "ردّدي الآن…" : `${refLabel(cur.surah, cur.ayah)} · المسي الشاشة لإظهار الأدوات`}
+          </p>
+          <button type="button" aria-label="إظهار الأدوات" onClick={() => setCalm(false)} className="absolute inset-0 z-10" />
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label="إيقاف"
+            className="absolute bottom-[max(env(safe-area-inset-bottom),10px)] left-1/2 z-20 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-gold text-white shadow-lg active:scale-95"
+          >
+            <Icon name="pause" size={20} />
+          </button>
+        </div>
+      )}
 
       {/* ⛶ ملء الشاشة */}
       {full && (

@@ -373,16 +373,28 @@ input, textarea, select {
 
 /* ================== 📖 صفحة المصحف (مسمّعي) ================== */
 .mushaf-sheet {
-  position: relative; padding: 4px 2px; border-radius: 10px;
-  background: var(--mushaf-paper, #ffffff);
-  box-shadow: 0 8px 22px #5d3f4e1f, 0 0 0 1px #ece2e7;
+  position: relative; padding: 5px; border-radius: 12px;
+  background: var(--mushaf-paper, linear-gradient(180deg, #fffdf6, #fdf8ea));
+  /* إطار ذهبي كالمصحف المطبوع */
+  box-shadow: 0 8px 22px #5d3f4e1f, 0 0 0 1.5px #c9a567;
 }
 /* ظلّ الكعب: الصفحة اليمنى كعبها يسارها، واليسرى كعبها يمينها */
 .mushaf-sheet::after { content: ""; position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; }
 .mushaf-right::after { left: 0; border-radius: 10px 0 0 10px; background: linear-gradient(90deg, #5d3f4e1c, #5d3f4e00); }
 .mushaf-left::after { right: 0; border-radius: 0 10px 10px 0; background: linear-gradient(270deg, #5d3f4e1c, #5d3f4e00); }
-.mushaf-frame { position: relative; }
-.mushaf-running { color: #a0803f; border-bottom: 1px solid #e3cf9f88; padding-bottom: 3px; margin: 0 6px; }
+.mushaf-frame { position: relative; border: 1px solid #dcc790; border-radius: 8px; }
+/* زخرفة الزوايا الأربع */
+.mushaf-frame::before {
+  content: ""; position: absolute; inset: 2px; pointer-events: none; z-index: 1;
+  background-repeat: no-repeat; background-size: 22px 22px;
+  background-position: left top, right top, right bottom, left bottom;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c9a567' stroke-width='1.2'%3E%3Cpath d='M2 24V8a6 6 0 0 1 6-6h16'/%3E%3Cpath d='M6 24V11a5 5 0 0 1 5-5h13' opacity='.55'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23c9a567' stroke='none'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c9a567' stroke-width='1.2'%3E%3Cg transform='rotate(90 13 13)'%3E%3Cpath d='M2 24V8a6 6 0 0 1 6-6h16'/%3E%3Cpath d='M6 24V11a5 5 0 0 1 5-5h13' opacity='.55'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23c9a567' stroke='none'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c9a567' stroke-width='1.2'%3E%3Cg transform='rotate(180 13 13)'%3E%3Cpath d='M2 24V8a6 6 0 0 1 6-6h16'/%3E%3Cpath d='M6 24V11a5 5 0 0 1 5-5h13' opacity='.55'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23c9a567' stroke='none'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c9a567' stroke-width='1.2'%3E%3Cg transform='rotate(270 13 13)'%3E%3Cpath d='M2 24V8a6 6 0 0 1 6-6h16'/%3E%3Cpath d='M6 24V11a5 5 0 0 1 5-5h13' opacity='.55'/%3E%3Ccircle cx='8' cy='8' r='1.6' fill='%23c9a567' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+}
+.mushaf-running { color: #a0803f; border-bottom: 1px solid #e3cf9f88; padding-bottom: 3px; margin: 0 22px; }
 .mushaf-banner {
   position: relative; display: inline-block; padding: 2px 34px; border-radius: 999px; color: #6e4d5e;
   background: var(--mushaf-head, linear-gradient(180deg, #fbf0d4, #f3dfae));
@@ -399,7 +411,7 @@ input, textarea, select {
 .mushaf-mark-error { background: var(--mark-error, #fecaca); box-shadow: 0 0 0 2px var(--mark-error, #fecaca); }
 :root[data-theme="dark"] { --mark-hard: #9a4d1a99; --mark-error: #9b2c2c99; }
 [data-mline] span { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.mushaf-cur { background: var(--mushaf-cur, #fde68ab3); box-shadow: 0 0 0 2px var(--mushaf-cur, #fde68ab3); }
+.mushaf-cur { background: var(--mushaf-cur, #ecd9a6d9); box-shadow: 0 0 0 2px var(--mushaf-cur, #ecd9a6d9); }
 @keyframes mushaf-turn { from { opacity: 0; transform: translateX(-18px) rotateY(8deg); } to { opacity: 1; transform: none; } }
 .mushaf-turn { animation: mushaf-turn 0.45s ease-out both; transform-origin: right center; }
 @media (prefers-reduced-motion: reduce) { .mushaf-turn { animation: none; } }
@@ -412,7 +424,7 @@ input, textarea, select {
 /* 🙈 اختبري نفسك: الكلمة تبقى بمكانها (فيبقى شكل السطر) لكن لا تُقرأ */
 .mushaf-hidden { color: transparent !important; background: var(--mushaf-hide, #efe6ec); box-shadow: 0 0 0 1px var(--mushaf-hide, #efe6ec); }
 :root[data-theme="dark"] { --mushaf-hide: #3b3037; }
-.mushaf-hidden.mushaf-cur { background: var(--mushaf-cur, #fde68ab3); box-shadow: 0 0 0 2px var(--mushaf-cur, #fde68ab3); }
+.mushaf-hidden.mushaf-cur { background: var(--mushaf-cur, #ecd9a6d9); box-shadow: 0 0 0 2px var(--mushaf-cur, #ecd9a6d9); }
 
 /* ================== 🧭 رحلتي ================== */
 .rj-hero { background: var(--rj-hero, linear-gradient(135deg, #fdeef5 0%, #fff4e0 60%, #eef6ff 100%)); box-shadow: 0 10px 24px #5d3f4e14; }
