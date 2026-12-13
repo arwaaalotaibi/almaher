@@ -420,6 +420,8 @@ input, textarea, select {
 :root[data-theme="dark"] { --mark-hard: #9a4d1a99; --mark-error: #9b2c2c99; }
 [data-mline] span { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .mushaf-cur { background: var(--mushaf-cur, #ecd9a6d9); box-shadow: 0 0 0 2px var(--mushaf-cur, #ecd9a6d9); }
+/* 🛡️ آية لُمست أثناء التلاوة وتنتظر «ابدئي من هنا» */
+.mushaf-ask { background: #7d5a6c26; box-shadow: 0 0 0 2px #7d5a6c26; }
 @keyframes mushaf-turn { from { opacity: 0; transform: translateX(-18px) rotateY(8deg); } to { opacity: 1; transform: none; } }
 .mushaf-turn { animation: mushaf-turn 0.45s ease-out both; transform-origin: right center; }
 @media (prefers-reduced-motion: reduce) { .mushaf-turn { animation: none; } }

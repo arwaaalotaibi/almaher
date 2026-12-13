@@ -641,7 +641,7 @@ export function Memorizer({
 
       {view === "page" ? (
         <div ref={pageBox} style={boxH ? { height: boxH } : undefined}>
-          <MushafPage fill={boxH > 0} swipeOnly page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
+          <MushafPage fill={boxH > 0} swipeOnly page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} confirmPick={playing} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
         </div>
       ) : (
         <div className="card rounded-2xl px-5 py-6 text-center">
@@ -951,7 +951,7 @@ export function Memorizer({
             </span>
           </div>
           <div className="min-h-0 flex-1">
-            <MushafPage fill page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
+            <MushafPage fill page={page} currentKey={`${cur.surah}:${cur.ayah}`} wardKeys={wardKeys} onPick={goTo} confirmPick={playing} onTurn={turn} onBack={back} hide={hide || undefined} revealed={revealed} onReveal={reveal} />
           </div>
           <div className="mt-2">{controls(false)}</div>
         </div>

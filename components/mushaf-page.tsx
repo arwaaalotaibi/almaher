@@ -40,6 +40,7 @@ export function MushafPage({
   currentKey,
   wardKeys,
   onPick,
+  confirmPick = false,
   fill = false,
   swipeOnly = false,
   onTurn,
@@ -52,6 +53,8 @@ export function MushafPage({
   currentKey: string; // «سورة:آية»
   wardKeys: Set<string>;
   onPick?: (key: string) => void;
+  /** 🛡️ أثناء التلاوة: اللمسة لا تنقل مباشرة، بل تُظهر فوق الآية «ابدئي من هنا» (حماية من اللمس بالخطأ) */
+  confirmPick?: boolean;
   /** ⛶ ملء الشاشة: الصفحة تملأ الطول والعرض المتاحين */
   fill?: boolean;
   /** على شاشات اللمس: يُخفى صف الأسهم ورقم الصفحة (التقليب بالسحب) لتتّسع الصفحة كاملة */
@@ -74,6 +77,22 @@ export function MushafPage({
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   useEffect(() => setMarks(loadMarks()), []);
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  // 🛡️ «ابدئي من هنا»: آية لُمست أثناء التلاوة وتنتظر التأكيد
+  const [ask, setAsk] = useState<{ key: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!ask) return;
+    const t = setTimeout(() => setAsk(null), 3500);
+    const close = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-ask]")) setAsk(null);
+    };
+    // الالتقاط قبل وصول اللمسة للكلمات، فلمسة آية أخرى تغلق هذه ثم تفتح تلك
+    document.addEventListener("pointerdown", close, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("pointerdown", close, true);
+    };
+  }, [ask]);
+  useEffect(() => setAsk(null), [page, confirmPick, currentKey]);
   const press = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const fired = useRef(false); // الضغط المطوّل لا يُتبع بنقرة (لا ينتقل للآية)
   const startPress = (key: string) => (e: React.PointerEvent) => {
@@ -308,14 +327,16 @@ export function MushafPage({
                       onPointerCancel={endPress}
                       onPointerLeave={endPress}
                       onContextMenu={(e) => e.preventDefault()}
-                      onClick={() => {
+                      onClick={(e) => {
                         if (fired.current) {
                           fired.current = false;
                           return;
                         }
-                        if (inWard && onPick) onPick(w.key);
+                        if (!inWard || !onPick) return;
+                        if (!confirmPick) onPick(w.key);
+                        else if (!isCur) setAsk({ key: w.key, x: e.clientX, y: e.clientY });
                       }}
-                      className={`rounded px-0 transition-colors duration-500 ${mark ? `mushaf-mark-${mark}` : ""} ${isCur ? "mushaf-cur" : ""} ${
+                      className={`rounded px-0 transition-colors duration-500 ${mark ? `mushaf-mark-${mark}` : ""} ${isCur ? "mushaf-cur" : ""} ${ask?.key === w.key ? "mushaf-ask" : ""} ${
                         inWard ? (onPick ? "cursor-pointer" : "") : "opacity-45"
                       }`}
                     >
@@ -339,6 +360,25 @@ export function MushafPage({
       </p>}
 
       {/* 🖍️ قائمة تلوين الآية */}
+      {ask && (
+        <button
+          type="button"
+          data-ask
+          onClick={() => {
+            onPick?.(ask.key);
+            setAsk(null);
+          }}
+          className="fixed z-[85] flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 font-kufi text-sm font-bold text-white shadow-xl active:scale-95"
+          style={{
+            background: "linear-gradient(140deg,#3b2531,#7d5a6c)",
+            left: Math.min(Math.max(8, ask.x - 84), (typeof window !== "undefined" ? window.innerWidth : 360) - 176),
+            top: ask.y > 120 ? ask.y - 64 : ask.y + 28,
+          }}
+        >
+          <span className="text-gold">▶</span> ابدئي من الآية {ar(Number(ask.key.split(":")[1]))}
+        </button>
+      )}
+
       {menu && (
         <div className="fixed inset-0 z-[80]" onPointerDown={() => setMenu(null)}>
           <div
