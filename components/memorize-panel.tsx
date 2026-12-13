@@ -7,8 +7,9 @@ import { refLabel } from "@/lib/mushaf";
 import { displayPageOf, displayPageStart } from "@/lib/mushaf-display";
 import { searchQuran, type SearchHit } from "@/lib/quran-audio";
 import { ayahCount, SURAH_AYAHS, SURAHS } from "@/lib/surahs";
-import { useHydrated } from "@/components/ui";
-import { Memorizer } from "./memorizer";
+import { Sheet, useHydrated } from "@/components/ui";
+import { Memorizer, type MemSheet } from "./memorizer";
+import { Icon } from "./icons";
 import { RUB_STARTS } from "@/lib/quran-rub";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
@@ -93,6 +94,9 @@ export function MemorizePanel({
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ hits: SearchHit[]; total: number; msg?: string } | null>(null);
   const [startAt, setStartAt] = useState<{ surah: number; ayah: number; n: number } | null>(null);
+  // اللوحة المفتوحة (القسم/التكرار/المزيد) والبحث
+  const [sheet, setSheet] = useState<MemSheet>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   // 🔁 مقدار التكرار وأي قطعة من الورد (يُحفظ المقدار على الجهاز)
   const [unit, setUnitState] = useState<Unit>("ward");
   const [pieceIdx, setPieceIdx] = useState(0);
@@ -187,6 +191,7 @@ export function MemorizePanel({
     if (cTo.surah !== 114 || cTo.ayah !== 6) setCTo({ surah: 114, ayah: 6 });
     setStartAt({ ...pos, n: Date.now() });
     setFound(null);
+    setSearchOpen(false);
     // بعد تحميل الصفحة: انزلي إليها
     window.setTimeout(() => {
       const el = document.querySelector(".mushaf-sheet");
@@ -262,7 +267,28 @@ export function MemorizePanel({
           رجوع إلى مراجعتي لتقييم المقطع
         </button>
       )}
+      {/* القسم والمقطع في زر واحد، والبحث أيقونة */}
+      <div className="mb-2 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSheet("sec")}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-gold/30 bg-white px-4 py-2 text-start active:scale-[0.99]"
+        >
+          <span className="shrink-0 font-kufi text-sm font-bold text-plum-800">{presets.find((p) => p.key === preset)?.label ?? "أختار"}</span>
+          <span className="min-w-0 flex-1 truncate text-xs font-bold text-silver-600">{rangeText(wardRange)}</span>
+          <Icon name="down" size={16} className="shrink-0 text-gold" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setSearchOpen((v) => !v)}
+          aria-label="بحث"
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold/30 ${searchOpen ? "bg-plum-600 text-white" : "bg-white text-plum-700"}`}
+        >
+          <Icon name="search" size={18} />
+        </button>
+      </div>
       {/* 🔍 البحث */}
+      {searchOpen && (
       <form onSubmit={runSearch} className="mb-3 flex gap-1.5">
         <input
           value={q}
@@ -270,12 +296,14 @@ export function MemorizePanel({
           placeholder="كلمة من القرآن أو رقم صفحة"
           className="min-w-0 flex-1 rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold text-ink"
           inputMode="search"
+          autoFocus
           enterKeyHint="search"
         />
         <button type="submit" className="shrink-0 rounded-xl bg-plum-600 px-4 text-sm font-bold text-white" disabled={busy}>
           {busy ? "…" : "بحث"}
         </button>
       </form>
+      )}
       {found && (
         <div className="card mb-3 rounded-2xl p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -307,37 +335,62 @@ export function MemorizePanel({
         </div>
       )}
 
-      {/* ماذا أسمع؟ */}
-      <div className="mb-2 flex gap-1 rounded-2xl bg-cream p-1">
-        {presets.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => {
-              setPreset(p.key);
-              setPieceIdx(0);
-            }}
-            className={`flex-1 rounded-xl py-2 font-kufi text-[13px] font-bold transition ${
-              preset === p.key ? "bg-plum-600 text-white shadow" : "text-silver-600"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      {preset !== "custom" && wardRange && (
-        <p className="mb-2 text-center text-xs font-bold text-plum-700">{rangeText(wardRange)}</p>
-      )}
-
       {piece && (
-        <p className="-mt-1 mb-3 text-center text-xs font-bold text-amber-800">
+        <p className="mb-2 text-center text-xs font-bold text-amber-800">
           يتكرر {piece.label.split(" · ")[0]}: {rangeText(piece)}
         </p>
       )}
 
+      {range ? (
+        <Memorizer
+          key={`${preset}-${range.from.surah}-${range.from.ayah}-${range.to.surah}-${range.to.ayah}`}
+          from={range.from}
+          to={range.to}
+          startAt={preset === "custom" && !piece ? startAt : null}
+          initialLoops={piece ? 0 : undefined}
+          extraSettings={repeatUi}
+          sheet={sheet}
+          setSheet={setSheet}
+        />
+      ) : preset !== "custom" ? (
+        <div className="card rounded-2xl p-8 text-center">
+          <p className="text-3xl">🌱</p>
+          <p className="mt-2 font-kufi font-bold text-plum-800">
+            {preset === "muraja" ? "لا توجد مراجعة في خطتكِ" : preset === "tathbit" ? "لا يوجد تثبيت بعد — يظهر بعد أول تسميع" : "لم يُحدَّد وردكِ بعد"}
+          </p>
+          <p className="mt-1 text-sm text-silver-600">
+            اضغطي الزر أعلاه واختاري «أختار» لتسمعي أي مقطع تريدينه
+          </p>
+        </div>
+      ) : null}
+
+      {/* لوحة «القسم»: ماذا أسمع؟ */}
+      <Sheet open={sheet === "sec"} onClose={() => setSheet(null)} title="أي قسم تسمعين؟">
+        <div className="grid gap-2">
+          {presets.map((p) => {
+            const r = p.key === "hifz" ? hifzRange : p.key === "muraja" ? murRange : p.key === "tathbit" ? tathRange : null;
+            const on = preset === p.key;
+            return (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => {
+                  setPreset(p.key);
+                  setPieceIdx(0);
+                  if (p.key !== "custom") setSheet(null);
+                }}
+                className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-start transition active:scale-[0.99] ${on ? "border-plum-600 bg-plum-600 text-white" : "border-gold/30 bg-white text-plum-800"}`}
+              >
+                <span className="font-kufi text-sm font-bold">{p.label}</span>
+                <span className={`min-w-0 truncate text-xs font-bold ${on ? "text-white/80" : "text-silver-600"}`}>
+                  {p.key === "custom" ? "أي سورة أو صفحة" : r ? rangeText(r) : "لا يوجد بعد"}
+                </span>
+              </button>
+            );
+          })}
       {/* المقطع المخصص */}
       {preset === "custom" && (
-        <div className="card mb-3 grid gap-2 rounded-2xl p-3">
+        <div className="grid gap-2 rounded-2xl border border-gold/30 p-3">
           {(
             [
               { label: "من", pos: cFrom, set: setCFrom },
@@ -385,26 +438,14 @@ export function MemorizePanel({
         </div>
       )}
 
-      {range ? (
-        <Memorizer
-          key={`${preset}-${range.from.surah}-${range.from.ayah}-${range.to.surah}-${range.to.ayah}`}
-          from={range.from}
-          to={range.to}
-          startAt={preset === "custom" && !piece ? startAt : null}
-          initialLoops={piece ? 0 : undefined}
-          extraSettings={repeatUi}
-        />
-      ) : preset !== "custom" ? (
-        <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">🌱</p>
-          <p className="mt-2 font-kufi font-bold text-plum-800">
-            {preset === "muraja" ? "لا توجد مراجعة في خطتكِ" : preset === "tathbit" ? "لا يوجد تثبيت بعد — يظهر بعد أول تسميع" : "لم يُحدَّد وردكِ بعد"}
-          </p>
-          <p className="mt-1 text-sm text-silver-600">
-            اختاري «أختار» لتسمعي أي مقطع تريدينه
-          </p>
+
+          {preset === "custom" && (
+            <button type="button" onClick={() => setSheet(null)} className="rounded-xl bg-plum-600 py-3 font-kufi text-sm font-bold text-white active:scale-[0.99]">
+              تم
+            </button>
+          )}
         </div>
-      ) : null}
+      </Sheet>
 
     </div>
   );

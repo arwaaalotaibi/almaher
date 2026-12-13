@@ -1,6 +1,6 @@
 "use client";
 
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import {
   fetchWardAyahs,
@@ -15,6 +15,9 @@ import { VoiceRecorder } from "./voice-recorder";
 import { buildTrack, silence, stepAt, type Step } from "@/lib/ward-audio";
 import { supabase } from "@/lib/supabase";
 import { useRole } from "./auth-gate";
+import { Sheet } from "./ui";
+
+export type MemSheet = null | "sec" | "rep" | "more";
 
 /** 🎧 تسجيل استماع الطالبة (آخر استماع وعدد الأيام) — مرة كل ١٥ دقيقة على الأكثر */
 const LISTEN_PING_KEY = "almaher-listen-ping";
@@ -38,8 +41,6 @@ const rateLabel = (r: number) => (r === 1 ? "عادية" : r < 1 ? `🐢 ${ar(r)
 const PREFS_KEY = "almaher-memorizer";
 const REPEATS = [1, 3, 5, 7];
 const RATES = [0.75, 1, 1.25, 1.5]; // سرعة التلاوة
-/** ⚙️ إعدادات التلاوة مفتوحة؟ — تبقى كما هي حين يُعاد بناء المسمّع (تغيير المقطع) */
-let settingsOpen = false;
 const LOOPS = [1, 2, 3, 0]; // تكرار الورد كاملاً (0 = بلا توقف)
 const LINK_MAX = 10; // 🔗 الربط التراكمي: أقصى عدد آيات يُعاد ربطها (حتى لا يطول في المقاطع الكبيرة)
 
@@ -50,6 +51,8 @@ export function Memorizer({
   startAt,
   initialLoops,
   extraSettings,
+  sheet = null,
+  setSheet = () => {},
 }: {
   from: { surah: number; ayah: number };
   to: { surah: number; ayah: number };
@@ -59,6 +62,9 @@ export function Memorizer({
   initialLoops?: number;
   /** ⚙️ إعدادات إضافية تُعرض أعلى «إعدادات التلاوة» (مقدار التكرار) */
   extraSettings?: React.ReactNode;
+  /** اللوحة المفتوحة (القسم/التكرار/المزيد) — حالتها عند الأب لتبقى حين يُعاد بناء المسمّع */
+  sheet?: MemSheet;
+  setSheet?: (v: MemSheet) => void;
 }) {
   const isStudent = useRole() === "student";
   const [ayahs, setAyahs] = useState<WardAyah[] | null>(null);
@@ -459,8 +465,24 @@ export function Memorizer({
   const page = browse ?? readPage;
   const turn = (d: 1 | -1) => setBrowse(Math.min(604, Math.max(1, page + d)));
   const back = page !== readPage ? () => setBrowse(null) : undefined;
-  const reciterName = RECITERS.find((r) => r.id === reciter)?.name ?? "";
   const progressPct = ((idx + (rep + 1) / perAyah) / ayahs.length) * 100;
+
+  /** أيقونة باسمها في الشريط السفلي */
+  const tab = (icon: IconName, label: string, onClick: () => void, on = false) => (
+    <button type="button" onClick={onClick} className={`flex flex-col items-center gap-0.5 py-1 font-kufi text-[10.5px] font-bold transition active:scale-95 ${on ? "text-gold" : "text-plum-700"}`}>
+      <Icon name={icon} size={22} />
+      {label}
+    </button>
+  );
+  /** مربع أداة في لوحة «المزيد» */
+  const tile = (icon: IconName, label: string, onClick: () => void) => (
+    <button type="button" onClick={onClick} className="flex flex-col items-center gap-1.5 text-center font-kufi text-[10.5px] font-bold leading-tight text-plum-800 active:scale-95">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-gold/15 text-gold">
+        <Icon name={icon} size={21} />
+      </span>
+      {label}
+    </button>
+  );
 
   /** أزرار التشغيل — مشتركة بين العرض العادي وملء الشاشة */
   const controls = (big: boolean) => (
@@ -493,7 +515,7 @@ export function Memorizer({
   );
 
   return (
-    <div>
+    <div className="pb-32">
       <audio
         ref={audioRef}
         onEnded={onEnded}
@@ -536,55 +558,6 @@ export function Memorizer({
           </span>
         </div>
       )}
-
-      {/* ① النص: صفحة المصحف أو الآية مكبّرة — مع أزرار صغيرة للتبديل والتكبير */}
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-full bg-cream p-0.5">
-          {(
-            [
-              { v: "page", label: "المصحف" },
-              { v: "text", label: "الآية" },
-            ] as const
-          ).map((o) => (
-            <button
-              key={o.v}
-              type="button"
-              onClick={() => {
-                setView(o.v);
-                savePrefs({ view: o.v });
-              }}
-              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                view === o.v ? "bg-white text-plum-800 shadow-sm" : "text-silver-600"
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              setHide(hide ? false : "all");
-              setRevealed(new Set());
-            }}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-              hide ? "bg-plum-600 text-white" : "bg-cream text-plum-700"
-            }`}
-          >
-            اختبري نفسك
-          </button>
-          {view === "page" && (
-            <button
-              type="button"
-              onClick={() => setFull(true)}
-              className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-plum-700"
-            >
-              تكبير
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* 🙈 شريط الاختبار */}
       {hide && (
@@ -638,40 +611,61 @@ export function Memorizer({
         </div>
       )}
 
-      {/* ② المشغّل — يبقى ظاهراً أسفل الشاشة أثناء قراءة الصفحة */}
-      <div className="card sticky bottom-3 z-20 mt-3 rounded-2xl p-3 shadow-lg">
-        <div className="flex items-center justify-between gap-2 text-xs font-bold">
-          <span className="font-kufi text-sm text-plum-800">{refLabel(cur.surah, cur.ayah)}</span>
-          <span className="text-silver-600">
-            {phase === "link"
-              ? `🔗 ربط ${ar(ayahs[Math.max(0, idx - (LINK_MAX - 1))].ayah)}–${ar(ayahs[idx].ayah)}`
-              : `آية ${ar(idx + 1)} من ${ar(ayahs.length)}${perAyah > 1 ? ` · تكرار ${ar(Math.min(rep + 1, perAyah))}/${ar(perAyah)}` : ""}`}
-            {loops !== 1 && ` · 🔄 ${loops === 0 ? `الدورة ${ar(loopNo + 1)}` : `${ar(loopNo + 1)}/${ar(loops)}`}`}
-          </span>
-        </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-cream-dark">
-          <div className="h-full rounded-full bg-plum-600 transition-all" style={{ width: `${progressPct}%` }} />
-        </div>
-        {preparing && (
-          <p className="mt-2 text-center text-[11px] font-bold text-silver-600">⏳ جارٍ تجهيز التلاوة المتصلة…</p>
-        )}
-        {echoing && (
-          <p className="mt-3 animate-pulse rounded-xl bg-plum-600 px-3 py-2 text-center font-kufi text-sm font-bold text-white">
-            🎤 ردّدي الآن…
-          </p>
-        )}
-        {finished && (
-          <div className="mt-3 rounded-xl bg-emerald-50 px-3 py-2.5 text-center">
-            <p className="font-kufi text-sm font-bold text-emerald-700">🎉 أتممتِ وردكِ — بوركتِ!</p>
-            <button type="button" onClick={restart} className="mt-1 text-sm font-bold text-plum-700 underline">
-              🔄 إعادة من أوله
-            </button>
+      {/* ② شريط الأيقونات — ثابت أسفل الشاشة، والصفحة فوقه مكشوفة كلها */}
+      <div className="fixed inset-x-0 bottom-0 z-30">
+        <div className="mx-auto max-w-2xl">
+          {echoing && (
+            <p className="mx-3 mb-2 animate-pulse rounded-xl bg-plum-600 px-3 py-2 text-center font-kufi text-sm font-bold text-white shadow-lg">
+              ردّدي الآن…
+            </p>
+          )}
+          {finished && (
+            <div className="mx-3 mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-center shadow-lg">
+              <p className="font-kufi text-sm font-bold text-emerald-700">أتممتِ وردكِ — بوركتِ!</p>
+              <button type="button" onClick={restart} className="mt-1 text-sm font-bold text-plum-700 underline">
+                إعادة من أوله
+              </button>
+            </div>
+          )}
+          <div className="bg-white pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-6px_18px_rgba(77,51,64,0.10)]">
+            <div className="h-[3px] bg-cream-dark">
+              <div className="h-full bg-gold transition-all" style={{ width: `${progressPct}%` }} />
+            </div>
+            <p className="mt-1.5 truncate px-3 text-center text-[11px] font-bold text-silver-600">
+              <span className="font-kufi text-plum-800">{refLabel(cur.surah, cur.ayah)}</span>
+              {" · "}
+              {preparing
+                ? "جارٍ تجهيز التلاوة…"
+                : phase === "link"
+                  ? `ربط ${ar(ayahs[Math.max(0, idx - (LINK_MAX - 1))].ayah)}–${ar(ayahs[idx].ayah)}`
+                  : `آية ${ar(idx + 1)} من ${ar(ayahs.length)}${perAyah > 1 ? ` · تكرار ${ar(Math.min(rep + 1, perAyah))}/${ar(perAyah)}` : ""}`}
+              {loops !== 1 && ` · ${loops === 0 ? `الدورة ${ar(loopNo + 1)}` : `الدورة ${ar(loopNo + 1)}/${ar(loops)}`}`}
+            </p>
+            <div className="mt-2 grid grid-cols-5 items-center px-2">
+              {tab("layers", "القسم", () => setSheet("sec"), sheet === "sec")}
+              {tab("repeat", "التكرار", () => setSheet("rep"), sheet === "rep")}
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-gold text-white shadow-lg transition active:scale-95"
+                  aria-label={playing ? "إيقاف" : "تشغيل"}
+                >
+                  {preparing ? <span className="animate-pulse text-base">…</span> : playing ? <Icon name="pause" size={26} /> : <Icon name="play" size={26} />}
+                </button>
+              </div>
+              {tab("quiz", "اختبري", () => {
+                setHide(hide ? false : "all");
+                setRevealed(new Set());
+              }, !!hide)}
+              {tab("more", "المزيد", () => setSheet("more"), sheet === "more")}
+            </div>
           </div>
-        )}
-        <div className="mt-3">{controls(false)}</div>
+        </div>
       </div>
 
       {/* 🎙️ سمّعي وسجّلي صوتكِ — تُخفى الآيات أثناء التسجيل ثم تُكشف للمقارنة */}
+      <div id="mem-rec" />
       <VoiceRecorder
         label={`${refLabel(from.surah, from.ayah)} ← ${refLabel(to.surah, to.ayah)}`}
         onStart={() => {
@@ -686,46 +680,12 @@ export function Memorizer({
         onStop={() => setHide(false)}
       />
 
-      {/* ③ إعدادات التلاوة — مطويّة */}
-      <details
-        className="card group mt-3 rounded-2xl"
-        open={settingsOpen}
-        onToggle={(e) => {
-          settingsOpen = (e.currentTarget as HTMLDetailsElement).open;
-        }}
-      >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
-          <span className="text-sm font-bold text-plum-800">⚙️ إعدادات التلاوة</span>
-          <span className="text-xs font-bold text-silver-600">
-            {reciterName} · ×{ar(perAyah)}
-            {mode === "link" && " · 🔗"}
-            {loops !== 1 && ` · 🔄${loops === 0 ? "∞" : ar(loops)}`}
-            {rate !== 1 && ` · ${rateLabel(rate)}`}
-            {echo && " · 🎤"} <span className="inline-block transition group-open:rotate-180">▾</span>
-          </span>
-        </summary>
-        <div className="grid gap-3 border-t border-cream-dark px-4 pb-4 pt-3">
+      {/* ③ لوحة «التكرار» */}
+      <Sheet open={sheet === "rep"} onClose={() => setSheet(null)} title="التكرار">
+        <div className="grid gap-3">
           {extraSettings}
-          <label className="block">
-            <span className="mb-1 block text-xs font-bold text-plum-700">🎙️ القارئ</span>
-            <select
-              className="w-full rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold text-ink"
-              value={reciter}
-              onChange={(e) => {
-                const r = e.target.value as ReciterId;
-                setReciter(r);
-                savePrefs({ reciter: r });
-              }}
-            >
-              {RECITERS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <div>
-            <span className="mb-1 block text-xs font-bold text-plum-700">🔁 تكرار كل آية</span>
+            <span className="mb-1 block text-xs font-bold text-plum-700">تكرار كل آية</span>
             <div className="flex gap-1.5">
               {REPEATS.map((n) => (
                 <button
@@ -745,12 +705,12 @@ export function Memorizer({
             </div>
           </div>
           <div>
-            <span className="mb-1 block text-xs font-bold text-plum-700">🔗 طريقة التكرار</span>
+            <span className="mb-1 block text-xs font-bold text-plum-700">طريقة التكرار</span>
             <div className="flex gap-1.5">
               {(
                 [
                   { v: "each", label: "كل آية وحدها" },
-                  { v: "link", label: "🔗 تراكمي (ربط)" },
+                  { v: "link", label: "تراكمي (ربط)" },
                 ] as const
               ).map((o) => (
                 <button
@@ -776,7 +736,7 @@ export function Memorizer({
             )}
           </div>
           <div>
-            <span className="mb-1 block text-xs font-bold text-plum-700">🔄 عدد مرات التكرار</span>
+            <span className="mb-1 block text-xs font-bold text-plum-700">عدد مرات تكرار الورد</span>
             <div className="flex gap-1.5">
               {LOOPS.map((n) => (
                 <button
@@ -795,8 +755,70 @@ export function Memorizer({
               ))}
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setEcho(!echo);
+              savePrefs({ echo: !echo });
+            }}
+            className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-start text-sm font-bold transition ${
+              echo ? "border-plum-600 bg-plum-50 text-plum-800" : "border-cream-dark text-silver-600"
+            }`}
+          >
+            <span>«ردّدي بعدي» — يصمت بعد كل آية لتردّديها</span>
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 text-xs ${
+                echo ? "border-plum-600 bg-plum-600 text-white" : "border-silver-400 text-transparent"
+              }`}
+            >
+              ✓
+            </span>
+          </button>
+        </div>
+      </Sheet>
+
+      {/* ④ لوحة «المزيد» */}
+      <Sheet open={sheet === "more"} onClose={() => setSheet(null)} title="المزيد">
+        <div className="grid gap-3">
+          <div className="grid grid-cols-5 gap-1">
+            {tile("mic", "سجّلي صوتكِ", () => {
+              setSheet(null);
+              window.setTimeout(() => document.getElementById("mem-rec")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+            })}
+            {tile(view === "page" ? "doc" : "reading", view === "page" ? "الآية مكبّرة" : "صفحة المصحف", () => {
+              const v = view === "page" ? "text" : "page";
+              setView(v);
+              savePrefs({ view: v });
+              setSheet(null);
+            })}
+            {view === "page" &&
+              tile("expand", "تكبير", () => {
+                setSheet(null);
+                setFull(true);
+              })}
+            {tile("prev", "الآية السابقة", () => jump(-1))}
+            {tile("next", "الآية التالية", () => jump(1))}
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold text-plum-700">القارئ</span>
+            <select
+              className="w-full rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold text-ink"
+              value={reciter}
+              onChange={(e) => {
+                const r = e.target.value as ReciterId;
+                setReciter(r);
+                savePrefs({ reciter: r });
+              }}
+            >
+              {RECITERS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <div>
-            <span className="mb-1 block text-xs font-bold text-plum-700">⏩ سرعة التلاوة</span>
+            <span className="mb-1 block text-xs font-bold text-plum-700">سرعة التلاوة</span>
             <div className="flex gap-1.5">
               {RATES.map((r) => (
                 <button
@@ -815,27 +837,8 @@ export function Memorizer({
               ))}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEcho(!echo);
-              savePrefs({ echo: !echo });
-            }}
-            className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-start text-sm font-bold transition ${
-              echo ? "border-plum-600 bg-plum-50 text-plum-800" : "border-cream-dark text-silver-600"
-            }`}
-          >
-            <span>🎤 «ردّدي بعدي» — يصمت بعد كل آية لتردّديها</span>
-            <span
-              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 text-xs ${
-                echo ? "border-plum-600 bg-plum-600 text-white" : "border-silver-400 text-transparent"
-              }`}
-            >
-              ✓
-            </span>
-          </button>
         </div>
-      </details>
+      </Sheet>
 
       {/* ⛶ ملء الشاشة */}
       {full && (
