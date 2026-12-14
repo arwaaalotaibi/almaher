@@ -4,7 +4,7 @@ import { Icon } from "./icons";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRole } from "./auth-gate";
-import { halaqaTitle, starAllowed, useApp } from "@/lib/store";
+import { buildSchedule, EMPTY_PLAN, halaqaTitle, starAllowed, useApp, type Halaqa } from "@/lib/store";
 import { computeRace, POINTS_RULES, sinceDays, type RaceEntry } from "@/lib/points";
 import { facesLabel } from "@/lib/arabic";
 
@@ -13,11 +13,26 @@ const ar = (n: number) => n.toLocaleString("ar-EG");
 const PERIODS = [
   { key: "week", label: "هذا الأسبوع", days: 7 },
   { key: "month", label: "هذا الشهر", days: 30 },
-  { key: "all", label: "منذ البداية", days: 0 },
+  { key: "term", label: "هذا الفصل", days: 0 },
 ] as const;
 type PeriodKey = (typeof PERIODS)[number]["key"];
 
 const MEDALS = ["🥇", "🥈", "🥉"];
+
+/** 🗓️ السباق والنجوم يُحسبان لكل فصل: من بداية فصل الحلقة (أو أبكر بداية بين الحلقات عند «كل الحلقات»).
+    فإذا أُدخل تاريخ الفصل الجديد بدأ العدّ من الصفر تلقائياً. over = مضى آخر لقاء في الفصل. */
+export function termWindow(halaqas: Halaqa[], scope: string): { since: string | null; over: boolean } {
+  const hs = (scope ? halaqas.filter((h) => h.id === scope) : halaqas).filter((h) => h.termStart);
+  if (!hs.length) return { since: null, over: false };
+  const since = hs.map((h) => h.termStart).sort()[0];
+  const today = new Date().setHours(0, 0, 0, 0);
+  const over = hs.every((h) => {
+    const sch = buildSchedule(h, EMPTY_PLAN);
+    if (!sch || !sch.length) return false;
+    return new Date(sch[sch.length - 1].date).setHours(0, 0, 0, 0) < today;
+  });
+  return { since, over };
+}
 
 /** 🏆 لوحة سباق الحلقات — تُعرض في صفحة /race وتبويب «السباق» عند الطالبة.
     السباق على مستويين: حلقة الطالبة (المسجد + اليوم — الافتراضي عندها) أو كل الحلقات */
@@ -31,7 +46,11 @@ export function RaceBoard({
   const { students, halaqas, recitations, readingProgress, tajweedResults } =
     useApp();
   const [scope, setScope] = useState(defaultHalaqa ?? ""); // معرّف الحلقة، "" = كل الحلقات
-  const [period, setPeriod] = useState<PeriodKey>("week");
+  // الفصل منتهٍ: الافتراضي «هذا الفصل» (نتيجته النهائية)؛ وأثناءه «هذا الأسبوع»
+  const term = termWindow(halaqas, scope);
+  const [picked, setPeriod] = useState<PeriodKey | null>(null);
+  const period: PeriodKey = picked ?? (term.over ? "term" : "week");
+  const since = period === "term" ? term.since : sinceDays(PERIODS.find((x) => x.key === period)!.days);
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const titleOf = (id: string) => {
@@ -46,13 +65,12 @@ export function RaceBoard({
   useEffect(() => {
     if (!remote) return;
     let alive = true;
-    const p = PERIODS.find((x) => x.key === period)!;
     setRemoteEntries(null);
     supabase
       .rpc("almaher_race", {
         p_mosque: null,
         p_halaqa: scope || null,
-        p_since: p.days ? sinceDays(p.days) : null,
+        p_since: since,
       })
       .then(({ data }) => {
         if (!alive) return;
@@ -76,10 +94,9 @@ export function RaceBoard({
     return () => {
       alive = false;
     };
-  }, [remote, scope, period]);
+  }, [remote, scope, since]);
 
   const localEntries = useMemo(() => {
-    const p = PERIODS.find((x) => x.key === period)!;
     return computeRace(
       students,
       halaqas,
@@ -88,10 +105,10 @@ export function RaceBoard({
       tajweedResults,
       {
         halaqaId: scope || undefined,
-        sinceISO: p.days ? sinceDays(p.days) : undefined,
+        sinceISO: since ?? undefined,
       }
     );
-  }, [students, halaqas, recitations, readingProgress, tajweedResults, scope, period]);
+  }, [students, halaqas, recitations, readingProgress, tajweedResults, scope, since]);
   const entries = remote ? (remoteEntries ?? []) : localEntries;
   const loading = remote && remoteEntries === null;
 
@@ -136,9 +153,31 @@ export function RaceBoard({
         ))}
       </div>
 
+      {/* 🏁 انتهى الفصل: نتيجة الطالبة النهائية فيه */}
+      {term.over && period === "term" && myId && !loading && (
+        <div className="mb-4 rounded-3xl px-5 py-5 text-center text-white" style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}>
+          <p className="text-xs font-bold text-[#e6cf9a]">انتهى سباق هذا الفصل</p>
+          {me && me.points > 0 ? (
+            <>
+              <p className="mt-2 font-kufi text-sm font-bold text-white/85">
+                نتيجتكِ {scope ? "في حلقتكِ" : "بين كل الحلقات"}
+              </p>
+              <p className="mt-1 font-kufi text-5xl font-bold leading-none">{ar(me.rank)}</p>
+              <p className="mt-1 text-xs font-bold text-[#e6cf9a]">ترتيبكِ</p>
+              <p className="mt-3 text-sm font-bold text-white/90">
+                {ar(me.points)} نقطة · {facesLabel(me.faces)} حفظاً
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 font-kufi text-sm font-bold text-white/90">لم تُسجَّل لكِ نقاط في هذا الفصل</p>
+          )}
+          <p className="mt-3 text-[11px] text-white/70">يبدأ السباق من جديد مع الفصل القادم بإذن الله</p>
+        </div>
+      )}
+
       {loading ? (
         <p className="py-8 text-center text-sm font-bold text-silver-600">جاري تحميل الترتيب…</p>
-      ) : active.length === 0 ? (
+      ) : active.length === 0 && term.over && period === "term" ? null : active.length === 0 ? (
         <div className="card rounded-2xl p-8 text-center">
           <Icon name="race" size={34} className="mx-auto text-gold" />
           <p className="mt-2 font-kufi font-bold text-plum-800">
@@ -248,7 +287,7 @@ export function RaceBoard({
               <span className="shrink-0 text-sm font-bold">{ar(me.points)}</span>
             </div>
           )}
-          {me && me.points > 0 && me.rank <= 10 && (
+          {me && me.points > 0 && me.rank <= 10 && !(term.over && period === "term") && (
             <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2.5 text-center text-sm font-bold text-plum-800">
               ترتيبك: {ar(me.rank)}
               {me.rank === 1
@@ -303,7 +342,7 @@ type StarEntry = { studentId: string; name: string; halaqaLabel: string; stars: 
 
 const STAR_PERIODS = [
   { key: "month", label: "هذا الشهر", days: 30 },
-  { key: "all", label: "منذ البداية", days: 0 },
+  { key: "term", label: "هذا الفصل", days: 0 },
 ] as const;
 
 export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defaultHalaqa?: string }) {
@@ -311,11 +350,12 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
   const role = useRole();
   const remote = role === "student";
   const [scope, setScope] = useState(defaultHalaqa ?? "");
-  const [period, setPeriod] = useState<(typeof STAR_PERIODS)[number]["key"]>("all");
+  const [period, setPeriod] = useState<(typeof STAR_PERIODS)[number]["key"]>("term");
+  const term = termWindow(halaqas, scope);
   const [remoteList, setRemoteList] = useState<StarEntry[] | null>(null);
   const since = (() => {
     const p = STAR_PERIODS.find((x) => x.key === period)!;
-    return p.days ? sinceDays(p.days) : null;
+    return p.days ? sinceDays(p.days) : term.since;
   })();
 
   useEffect(() => {
@@ -381,9 +421,14 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
         {myId && !loading && (
           <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-sm font-bold">
             {mine
-              ? `نجومكِ: ${"⭐".repeat(Math.min(mine.stars, 10))}${mine.stars > 10 ? ` (${ar(mine.stars)})` : ""} — أنتِ من الماهرات 🌟`
-              : "لم تنالي نجمة بعد — أتقني حفظكِ وستلمع نجمتكِ قريباً بإذن الله 🌸"}
+              ? `نجومكِ${period === "term" ? " هذا الفصل" : ""}: ${"⭐".repeat(Math.min(mine.stars, 10))}${mine.stars > 10 ? ` (${ar(mine.stars)})` : ""} — أنتِ من الماهرات 🌟`
+              : term.over && period === "term"
+                ? "لم تنالي نجمة هذا الفصل، والفصل القادم فرصة جديدة بإذن الله 🌸"
+                : "لم تنالي نجمة بعد — أتقني حفظكِ وستلمع نجمتكِ قريباً بإذن الله 🌸"}
           </p>
+        )}
+        {term.over && period === "term" && (
+          <p className="mt-2 text-[11px] text-white/70">انتهى الفصل، وتبدأ النجوم من جديد مع الفصل القادم بإذن الله</p>
         )}
       </div>
 

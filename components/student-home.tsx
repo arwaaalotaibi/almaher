@@ -43,7 +43,7 @@ import Link from "next/link";
 import { PrimaryBtn, Ribbon, Sheet } from "./ui";
 import { TajweedQuiz } from "./tajweed-quiz";
 import { ReadingWards } from "./reading-wards";
-import { RaceAndStars } from "./race-board";
+import { RaceAndStars, termWindow } from "./race-board";
 import { SupportBox } from "./support-box";
 import { NotificationsCenter, PinnedNotice } from "./notifications-card";
 import { PushToggle } from "./push-toggle";
@@ -1132,9 +1132,12 @@ function HomeTiles({
   // 🏁 ترتيبها في حلقتها هذا الأسبوع (نفس حساب صفحة السباق) — يُحفظ ربع ساعة كي لا يُسأل الخادم مع كل فتح
   const [rank, setRank] = useState(0);
   const hid = halaqa?.id ?? "";
+  // الفصل منتهٍ: ترتيبها النهائي في الفصل؛ وأثناءه ترتيب الأسبوع
+  const tw = halaqa ? termWindow([halaqa], hid) : { since: null, over: false };
+  const rankSince = tw.over && tw.since ? tw.since : "";
   useEffect(() => {
     if (!studentId || !hid) return;
-    const key = `almaher-rank:${studentId}`;
+    const key = `almaher-rank:${studentId}:${rankSince || "w"}`;
     try {
       const c = JSON.parse(window.sessionStorage.getItem(key) || "null") as { t: number; r: number; h: string } | null;
       if (c && c.h === hid && Date.now() - c.t < 15 * 60 * 1000) {
@@ -1145,7 +1148,7 @@ function HomeTiles({
       /* لا تخزين */
     }
     let alive = true;
-    supabase.rpc("almaher_race", { p_mosque: null, p_halaqa: hid, p_since: sinceDays(7) }).then(({ data }) => {
+    supabase.rpc("almaher_race", { p_mosque: null, p_halaqa: hid, p_since: rankSince || sinceDays(7) }).then(({ data }) => {
       if (!alive) return;
       const row = ((data ?? []) as { student_id: string; points: number; rank: number }[]).find((x) => x.student_id === studentId);
       const r = row && Number(row.points) > 0 ? Number(row.rank) || 0 : 0;
@@ -1159,7 +1162,7 @@ function HomeTiles({
     return () => {
       alive = false;
     };
-  }, [studentId, hid]);
+  }, [studentId, hid, rankSince]);
   type Tile = { name: IconName; label: string; sub: string; on: () => void; badge?: number };
   // قسمان بعنوانين: ما يخص الحلقة، وما يعين على الحفظ — والمربعات متساوية
   const groups: { title: string; tiles: Tile[] }[] = [
@@ -1168,7 +1171,7 @@ function HomeTiles({
       tiles: [
         { name: "plan", label: "خطتي", sub: planSub || "جدول لقاءاتي", on: () => go("quran", "plan") },
         { name: "journey", label: "رحلتي", sub: journeySub || "خريطة حفظي", on: () => go("quran", "journey") },
-        { name: "race", label: "السباق", sub: rank ? `ترتيبكِ ${ar(rank)} هذا الأسبوع` : "ترتيب الحلقة", on: () => go("race") },
+        { name: "race", label: "السباق", sub: rank ? `ترتيبكِ ${ar(rank)} ${rankSince ? "في الفصل" : "هذا الأسبوع"}` : "ترتيب الحلقة", on: () => go("race") },
         ...(hideReading ? [] : [{ name: "reading" as IconName, label: "القراءة", sub: "كتبي وأورادي", on: () => go("reading") }]),
         ...(hideTajweed ? [] : [{ name: "tajweed" as IconName, label: "التجويد", sub: "دروسي", on: () => go("tajweed") }]),
       ],

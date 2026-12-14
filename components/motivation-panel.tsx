@@ -11,6 +11,7 @@ import {
 } from "@/lib/arabic";
 import {
   buildSchedule,
+  starAllowed,
   termMilestones,
   useApp,
   type Halaqa,
@@ -262,7 +263,11 @@ export function MotivationPanel({
 
   const jl = juzLabel(p.juz);
   const firstName = student.name.split(" ")[0];
-  const stars = recitations.filter((r) => r.studentId === student.id && r.star).length;
+  // ⭐ النجوم تُحسب لكل فصل وحده: من بداية فصل الحلقة (ومن اللقاء الرابع كما في لوحة الماهرات)
+  const termStart = halaqa?.termStart ?? "";
+  const stars = recitations.filter(
+    (r) => r.studentId === student.id && r.star && r.attended && (!termStart || r.date >= termStart) && starAllowed(halaqa, r.date)
+  ).length;
 
   // انتهى الفصل (لا لقاء قادم): لا نذكر للطالبة كم تأخّرت، لا في الحفظ ولا في المراجعة
   const termOver = !!schedule && p.termSessionsLeft === 0;
@@ -412,7 +417,7 @@ export function MotivationPanel({
         {[
           { v: ar(p.streak), l: "لقاءات متتالية" },
           { v: ar(p.personalBest), l: "أفضل لقاء بالأوجه" },
-          { v: ar(stars), l: "نجوم ماهرة" },
+          { v: ar(stars), l: "نجوم هذا الفصل" },
         ].map((x) => (
           <div key={x.l} className="card rounded-2xl px-1 py-3 text-center">
             <p className="font-kufi text-2xl font-bold leading-none text-plum-800">{x.v}</p>
