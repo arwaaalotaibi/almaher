@@ -44,7 +44,7 @@ export function TeacherHome() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="الماهر" className="mx-auto mb-3 h-16 w-auto" />
           <h1 className="font-kufi text-2xl font-bold text-plum-800">
-            أهلاً بك معلّمتنا 🌷
+            أهلاً بك معلّمتنا 
           </h1>
           <p className="mt-1 text-sm text-silver-600">
             اختاري اسمك — يُحفظ على جهازك لمرة واحدة
@@ -53,7 +53,6 @@ export function TeacherHome() {
 
         {teachers.length === 0 ? (
           <div className="card rounded-2xl p-8 text-center">
-            <p className="text-3xl">⏳</p>
             <p className="mt-2 font-kufi font-bold text-plum-800">
               لم تُسجَّل معلّمات بعد
             </p>
@@ -74,7 +73,7 @@ export function TeacherHome() {
                 className="name-box flex items-center justify-between rounded-xl px-5 py-4 text-start transition active:scale-[0.99]"
               >
                 <span className="font-kufi text-lg font-semibold text-white">
-                  👩‍🏫 {t.name}
+                  {t.name}
                 </span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white">
                   {studentCountLabel(
@@ -94,7 +93,7 @@ export function TeacherHome() {
           }}
           className="mx-auto mt-8 block text-sm font-bold text-silver-600 underline"
         >
-          🚪 تسجيل الخروج
+          تسجيل الخروج
         </button>
       </main>
     );

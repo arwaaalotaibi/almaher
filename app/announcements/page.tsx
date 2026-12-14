@@ -55,18 +55,18 @@ function AnnouncementsInner() {
     setBody("");
     setPinned(false);
     setType("general");
-    window.alert("تم إرسال الإشعار ✅");
+    window.alert("تم إرسال الإشعار ");
   };
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
       <PageHeader title="إشعارات الطالبات" back="/" />
       <p className="mb-5 -mt-2 text-sm text-silver-600">
-        اكتبي إشعاراً يظهر للطالبات في التطبيق فور فتحه 📲
+        اكتبي إشعاراً يظهر للطالبات في التطبيق فور فتحه 
       </p>
 
       <div className="card mb-6 rounded-2xl p-4">
-        <Field label="نص الإشعار" icon="✍️">
+        <Field label="نص الإشعار" icon="">
           <textarea
             className={`${inputCls} min-h-24`}
             value={body}
@@ -74,7 +74,7 @@ function AnnouncementsInner() {
             placeholder="مثال: غداً إجازة بمناسبة العيد، نلقاكنّ الأسبوع القادم بإذن الله 🌙"
           />
         </Field>
-        <Field label="نوع الإشعار" icon="🏷️">
+        <Field label="نوع الإشعار" icon="">
           <div className="grid grid-cols-3 gap-1.5">
             {NOTIF_TYPES.map((t) => (
               <button
@@ -92,7 +92,7 @@ function AnnouncementsInner() {
             ))}
           </div>
         </Field>
-        <Field label="إلى مَن؟" icon="🎯">
+        <Field label="إلى مَن؟" icon="">
           <select
             className={inputCls}
             value={target}
@@ -123,13 +123,13 @@ function AnnouncementsInner() {
             ✓
           </span>
           <span className="text-sm font-bold text-plum-700">
-            📌 تثبيت على واجهة الطالبة (يظهر واحد فقط)
+            تثبيت على واجهة الطالبة (يظهر واحد فقط)
           </span>
         </button>
         <p className="mb-3 text-center text-xs text-silver-600">
           سيصل إلى {audience.toLocaleString("ar-EG")} طالبة
         </p>
-        <PrimaryBtn onClick={send}>📢 إرسال الإشعار</PrimaryBtn>
+        <PrimaryBtn onClick={send}>إرسال الإشعار</PrimaryBtn>
       </div>
 
       <h2 className="mb-2 font-kufi text-base font-bold text-plum-700">
@@ -167,7 +167,7 @@ function AnnouncementsInner() {
                   </span>
                   {n.pinned && (
                     <span className="rounded-full bg-plum-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                      📌 مثبّت على الواجهة
+                      مثبّت على الواجهة
                     </span>
                   )}
                 </div>
@@ -177,7 +177,7 @@ function AnnouncementsInner() {
                   onClick={() => setOpenId(isOpen ? null : n.id)}
                   className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-plum-700"
                 >
-                  👁️ قرأه {readN.toLocaleString("ar-EG")} من{" "}
+                  قرأه {readN.toLocaleString("ar-EG")} من{" "}
                   {reach.toLocaleString("ar-EG")}
                   <span className="text-silver-500">
                     {isOpen ? "▲ إخفاء" : "▼ التفاصيل"}
@@ -208,12 +208,12 @@ function AnnouncementsInner() {
                                 }`}
                               >
                                 {read
-                                  ? `✅ قرأته ${timeAgo(readMap[s.id])}`
-                                  : "⚪ لم تقرأه"}
+                                  ? `قرأته ${timeAgo(readMap[s.id])}`
+                                  : "لم تقرأه"}
                               </span>
                             </div>
                             <p className="text-[10px] text-silver-600">
-                              👣 آخر ظهور: {timeAgo(s.lastSeen)}
+                              آخر ظهور: {timeAgo(s.lastSeen)}
                             </p>
                           </div>
                         );
@@ -235,7 +235,7 @@ function AnnouncementsInner() {
                       }
                       className="text-xs font-bold text-plum-700"
                     >
-                      {n.pinned ? "فكّ التثبيت" : "📌 تثبيت"}
+                      {n.pinned ? "فكّ التثبيت" : "تثبيت"}
                     </button>
                     <button
                       type="button"

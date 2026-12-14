@@ -65,7 +65,7 @@ export function VerdictChip({
       </span>
     ) : (
       <span className="inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">
-        ⏳ ناقص {unitText(-v.diff, u)}
+        ناقص {unitText(-v.diff, u)}
       </span>
     );
   if (v.status === "exceeded")
@@ -85,7 +85,7 @@ export function VerdictChip({
     );
   return (
     <span className="inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">
-      ⏳ ناقص{" "}
+      ناقص{" "}
       {v.partialFace
         ? // بدأت الوجه الأخير ولم تكمليه — النقص أقل من عدده الكامل
           -v.diff === 1
@@ -122,7 +122,7 @@ export function SessionVerdictChip({
     );
   return (
     <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">
-      ⏳ لم يكتمل المطلوب
+      لم يكتمل المطلوب
     </span>
   );
 }
@@ -335,10 +335,10 @@ export function ReciteHistory({
           >
             <div className="mb-1 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-[11px] font-bold text-plum-700">
-                📅 {fmtDate(r.date)}
+                {fmtDate(r.date)}
                 {editingId === r.id ? (
                   <span className="rounded-full bg-plum-600 px-1.5 py-0.5 text-[10px] text-white">
-                    ✏️ قيد التعديل
+                    قيد التعديل
                   </span>
                 ) : (
                   <SessionVerdictChip status={overall} voice={voice} />
@@ -354,7 +354,7 @@ export function ReciteHistory({
                     onClick={() => onEdit(r)}
                     className="text-[11px] font-bold text-plum-700"
                   >
-                    ✏️ تعديل
+                    تعديل
                   </button>
                 )}
                 {canDelete && (
@@ -372,7 +372,7 @@ export function ReciteHistory({
               </span>
             </div>
             {!r.attended ? (
-              <p className="text-sm font-bold text-amber-700">🚫 غائبة</p>
+              <p className="text-sm font-bold text-amber-700">غائبة</p>
             ) : done.length === 0 ? (
               <p className="text-sm font-bold text-silver-600">
                 حضرت — لم تُسمّع
@@ -388,7 +388,7 @@ export function ReciteHistory({
                 ))}
               </div>
             )}
-            {r.note && <p className="mt-1 text-xs text-silver-600">📝 {r.note}</p>}
+            {r.note && <p className="mt-1 text-xs text-silver-600">{r.note}</p>}
           </div>
         );
       })}
@@ -467,7 +467,7 @@ export function ReciteLogger({
       const miss = exists ? null : missingEarlierSession(halaqa, student.id, recs, date);
       if (miss) {
         window.alert(
-          `🔒 لم يُسجَّل «لقاء ${miss.n.toLocaleString("ar-EG")}» (${formatSchedDate(miss.date)}) بعد — سجّليه أولاً (حضوراً أو غياباً) ثم هذا اللقاء`
+          `لم يُسجَّل «لقاء ${miss.n.toLocaleString("ar-EG")}» (${formatSchedDate(miss.date)}) بعد — سجّليه أولاً (حضوراً أو غياباً) ثم هذا اللقاء`
         );
         return;
       }
@@ -543,7 +543,7 @@ export function ReciteLogger({
         aria-expanded={open}
       >
         <span className="font-kufi text-base font-bold text-plum-800">
-          🎙️ سجّلي تسميع اللقاء
+          سجّلي تسميع اللقاء
         </span>
         <span
           className={`text-plum-600 transition-transform duration-200 ${
@@ -559,7 +559,7 @@ export function ReciteLogger({
           {editingId && (
             <div className="mb-3 flex items-center justify-between rounded-xl bg-plum-600 px-3 py-2.5">
               <span className="text-sm font-bold text-white">
-                ✏️ تعديل سجلّ {fmtDate(date)}
+                تعديل سجلّ {fmtDate(date)}
               </span>
               <button
                 type="button"
@@ -571,7 +571,7 @@ export function ReciteLogger({
             </div>
           )}
           {schedule && schedule.length ? (
-            <Field label="اللقاء" icon="📅">
+            <Field label="اللقاء" icon="">
               <select
                 className={inputCls}
                 value={date}
@@ -589,7 +589,7 @@ export function ReciteLogger({
               </select>
             </Field>
           ) : (
-            <Field label="تاريخ اللقاء" icon="📅">
+            <Field label="تاريخ اللقاء" icon="">
               <input
                 type="date"
                 className={inputCls}
@@ -602,8 +602,8 @@ export function ReciteLogger({
           {/* حضور / غياب */}
           <div className="mb-3 grid grid-cols-2 gap-2">
             {[
-              { v: true, label: "✅ حضرت وسمّعت" },
-              { v: false, label: "🚫 غائبة" },
+              { v: true, label: "حضرت وسمّعت" },
+              { v: false, label: "غائبة" },
             ].map((o) => (
               <button
                 key={String(o.v)}
@@ -710,7 +710,7 @@ export function ReciteLogger({
               );
             })}
 
-          <Field label="ملاحظة (اختياري)" icon="📝">
+          <Field label="ملاحظة (اختياري)" icon="">
             <input
               className={inputCls}
               value={note}

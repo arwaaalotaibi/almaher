@@ -50,7 +50,7 @@ export function PushToggle({ owner }: { owner: PushOwner }) {
   if (state === "denied") {
     return (
       <div className="mb-4 rounded-2xl border border-cream-dark bg-cream/50 px-4 py-3 text-center text-xs font-bold text-silver-600">
-        🔕 إشعارات الجهاز محظورة — فعّليها من إعدادات المتصفح للتطبيق
+        إشعارات الجهاز محظورة — فعّليها من إعدادات المتصفح للتطبيق
       </div>
     );
   }
@@ -81,7 +81,7 @@ export function PushToggle({ owner }: { owner: PushOwner }) {
         onClick={sendTest}
         className="mb-2 w-full rounded-xl bg-cream py-2 text-xs font-bold text-plum-700"
       >
-        {busy ? "⏳ …" : "📨 أرسلي لي إشعاراً تجريبياً"}
+        {busy ? "…" : "أرسلي لي إشعاراً تجريبياً"}
       </button>
     )}
     <button
@@ -92,7 +92,7 @@ export function PushToggle({ owner }: { owner: PushOwner }) {
       }`}
     >
       <span className="font-kufi text-sm font-bold text-plum-800">
-        {on ? "🔔 إشعارات الجهاز مُفعّلة" : "🔔 تفعيل إشعارات الجهاز"}
+        {on ? "إشعارات الجهاز مُفعّلة" : "تفعيل إشعارات الجهاز"}
       </span>
       <span
         className={`relative h-6 w-11 rounded-full transition ${

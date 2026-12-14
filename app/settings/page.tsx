@@ -53,9 +53,9 @@ function SettingsInner() {
       return;
     const text = await file.text();
     if (actions.importJSON(text)) {
-      window.alert("تم استيراد النسخة بنجاح ✅");
+      window.alert("تم استيراد النسخة بنجاح ");
     } else {
-      window.alert("الملف غير صالح ❌");
+      window.alert("الملف غير صالح ");
     }
   };
 
@@ -66,7 +66,7 @@ function SettingsInner() {
       {/* الحلقات */}
       <section className="card mb-4 rounded-2xl p-4">
         <h2 className="mb-3 font-kufi text-lg font-bold text-plum-800">
-          🕌 الحلقات
+          الحلقات
         </h2>
         <div className="grid gap-2">
           {halaqas.map((h) => (
@@ -97,7 +97,7 @@ function SettingsInner() {
       {/* من يسجّل التسميع */}
       <section className="card mb-4 rounded-2xl p-4">
         <h2 className="mb-1 font-kufi text-lg font-bold text-plum-800">
-          🎙️ من يسجّل التسميع؟
+          من يسجّل التسميع؟
         </h2>
         <p className="mb-3 text-sm text-silver-600">
           يُطبَّق على كل الحلقات فوراً. في وضع «الإدارة فقط» تختفي خانة التسجيل عند
@@ -108,13 +108,13 @@ function SettingsInner() {
             [
               {
                 v: true,
-                icon: "🌸",
+                icon: "",
                 label: "الطالبات والإدارة",
                 hint: "الطالبة تسجّل بعد كل لقاء",
               },
               {
                 v: false,
-                icon: "🗝️",
+                icon: "",
                 label: "الإدارة فقط",
                 hint: "المعلّمة/الإدارة تُدخل التسميع",
               },
@@ -133,7 +133,7 @@ function SettingsInner() {
                 }`}
               >
                 <span className="block text-sm font-bold">
-                  {o.icon} {o.label}
+                  {o.label}
                 </span>
                 <span
                   className={`block text-[11px] ${on ? "text-white/80" : "text-silver-600"}`}
@@ -149,7 +149,7 @@ function SettingsInner() {
       {/* تبويبات الطالبة: إخفاء القراءة/التجويد مؤقتاً */}
       <section className="card mb-4 rounded-2xl p-4">
         <h2 className="mb-1 font-kufi text-lg font-bold text-plum-800">
-          👀 تبويبات الطالبة
+          تبويبات الطالبة
         </h2>
         <p className="mb-3 text-sm text-silver-600">
           أخفي تبويباً مؤقتاً حتى لا تتشتت الطالبات، ويعود بضغطة. يُطبَّق على
@@ -158,9 +158,9 @@ function SettingsInner() {
         <div className="grid gap-2">
           {(
             [
-              { key: "hideReading", icon: "📚", label: "تبويب القراءة" },
-              { key: "hideTajweed", icon: "📿", label: "تبويب التجويد" },
-              { key: "hidePlanConfirm", icon: "📋", label: "شاشة «تأكيد الخطة» عند الدخول" },
+              { key: "hideReading", icon: "", label: "تبويب القراءة" },
+              { key: "hideTajweed", icon: "", label: "تبويب التجويد" },
+              { key: "hidePlanConfirm", icon: "", label: "شاشة «تأكيد الخطة» عند الدخول" },
             ] as const
           ).map((t) => {
             const hidden = settings[t.key];
@@ -170,7 +170,7 @@ function SettingsInner() {
                 className="flex items-center justify-between rounded-xl border border-cream-dark bg-white px-3 py-2.5"
               >
                 <span className="text-sm font-bold text-plum-800">
-                  {t.icon} {t.label}
+                  {t.label}
                   <span
                     className={`ms-2 rounded-full px-2 py-0.5 text-[10px] ${
                       hidden ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
@@ -202,7 +202,7 @@ function SettingsInner() {
       {/* الحساب */}
       <section className="card mb-4 rounded-2xl p-4">
         <h2 className="mb-1 font-kufi text-lg font-bold text-plum-800">
-          ☁️ قاعدة البيانات
+          قاعدة البيانات
         </h2>
         <p className="mb-3 text-sm text-silver-600">
           البيانات مشتركة ومتزامنة لحظياً بين كل أجهزة المعلّمات.
@@ -217,27 +217,27 @@ function SettingsInner() {
           }}
           className="card w-full rounded-xl py-2.5 text-sm font-bold text-plum-700"
         >
-          🚪 تسجيل الخروج
+          تسجيل الخروج
         </button>
       </section>
 
       {/* النسخ الاحتياطي */}
       <section className="card mb-4 rounded-2xl p-4">
         <h2 className="mb-1 font-kufi text-lg font-bold text-plum-800">
-          💾 النسخ الاحتياطي
+          النسخ الاحتياطي
         </h2>
         <p className="mb-3 text-sm text-silver-600">
           نسخة إضافية للاحتياط: التصدير يحفظ ملفاً، والاستيراد يستبدل بيانات
           الجميع بمحتوى الملف.
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <PrimaryBtn onClick={exportBackup}>⬇️ تصدير نسخة</PrimaryBtn>
+          <PrimaryBtn onClick={exportBackup}>تصدير نسخة</PrimaryBtn>
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             className="card w-full rounded-xl py-3 font-kufi text-base font-bold text-plum-700"
           >
-            ⬆️ استيراد نسخة
+            استيراد نسخة
           </button>
         </div>
         <input
@@ -266,7 +266,7 @@ function SettingsInner() {
           الإجراء ما زال موجوداً في actions.resetAll إن احتيج إليه يوماً. */}
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="إضافة حلقة">
-        <Field label="اسم المسجد" icon="🕌">
+        <Field label="اسم المسجد" icon="">
           <input
             className={inputCls}
             value={mosque}
@@ -275,7 +275,7 @@ function SettingsInner() {
             autoFocus
           />
         </Field>
-        <Field label="يوم الحلقة" icon="🗓️">
+        <Field label="يوم الحلقة" icon="">
           <select
             className={inputCls}
             value={day}

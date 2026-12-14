@@ -178,8 +178,8 @@ function HonorInner() {
     <div className="mb-4 flex gap-1 rounded-2xl bg-cream p-1">
       {(
         [
-          { k: "list", l: "📋 اختيارات المعلّمات" },
-          { k: "design", l: "🎨 صمّمي إعلاناً" },
+          { k: "list", l: "اختيارات المعلّمات" },
+          { k: "design", l: "صمّمي إعلاناً" },
         ] as const
       ).map((o) => (
         <button
@@ -217,11 +217,11 @@ function HonorInner() {
       <PageHeader title="لوحة الشرف" back="/" />
       {tabs}
       <p className="mb-5 -mt-2 text-sm text-silver-600">
-        اختاري الحلقة والأسماء، ويطلع لك إعلان جاهز بهوية الجمعية 🎨
+        اختاري الحلقة والأسماء، ويطلع لك إعلان جاهز بهوية الجمعية 
       </p>
 
       <div className="card mb-5 rounded-2xl p-4">
-        <Field label="عنوان اللوحة" icon="🏅">
+        <Field label="عنوان اللوحة" icon="">
           <input
             className={inputCls}
             value={title}
@@ -247,14 +247,14 @@ function HonorInner() {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="السطر الثاني (الدورة)" icon="🗓️">
+          <Field label="السطر الثاني (الدورة)" icon="">
             <input
               className={inputCls}
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
             />
           </Field>
-          <Field label="الحلقة" icon="🕌">
+          <Field label="الحلقة" icon="">
             <select
               className={inputCls}
               value={halaqa?.id ?? ""}
@@ -274,7 +274,7 @@ function HonorInner() {
 
         {/* شكل الصناديق */}
         <div className="mb-3 flex items-center gap-2">
-          <span className="text-sm font-bold text-plum-700">🎨 شكل الأسماء:</span>
+          <span className="text-sm font-bold text-plum-700">شكل الأسماء:</span>
           <button
             type="button"
             onClick={() => setOutlined(false)}
@@ -282,7 +282,7 @@ function HonorInner() {
               !outlined ? "bg-plum-600 text-white" : "bg-cream text-silver-600"
             }`}
           >
-            🟪 معبّأة
+            معبّأة
           </button>
           <button
             type="button"
@@ -291,7 +291,7 @@ function HonorInner() {
               outlined ? "name-box-outline" : "bg-cream text-silver-600"
             }`}
           >
-            ⬜ مفرّغة
+            مفرّغة
           </button>
         </div>
 
@@ -305,7 +305,7 @@ function HonorInner() {
           ).map(({ key, label, ref }) => (
             <div key={key} className="rounded-xl bg-cream px-3 py-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-plum-700">🖼️ {label}</span>
+                <span className="text-xs font-bold text-plum-700">{label}</span>
                 {logos[key] ? (
                   <button
                     type="button"
@@ -347,7 +347,7 @@ function HonorInner() {
           ))}
         </div>
 
-        <p className="mb-1 text-sm font-bold text-plum-700">🌸 الأسماء</p>
+        <p className="mb-1 text-sm font-bold text-plum-700">الأسماء</p>
         {pool.length === 0 ? (
           <p className="rounded-xl bg-cream-dark/40 px-4 py-3 text-center text-sm text-silver-600">
             لا طالبات في هذه الحلقة بعد
@@ -480,14 +480,14 @@ function HonorInner() {
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <PrimaryBtn onClick={() => exportPng(false)}>
-          {busy ? "لحظة…" : "⬇️ تحميل الصورة"}
+          {busy ? "لحظة…" : "تحميل الصورة"}
         </PrimaryBtn>
         <button
           type="button"
           onClick={() => exportPng(true)}
           className="card w-full rounded-xl py-3 font-kufi text-base font-bold text-plum-700 transition active:scale-[0.98]"
         >
-          📤 مشاركة
+          مشاركة
         </button>
       </div>
     </main>

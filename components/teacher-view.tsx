@@ -89,7 +89,6 @@ export function TeacherView({
 
       {herHalaqas.length === 0 && (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">🕌</p>
           <p className="mt-2 font-kufi font-bold text-plum-800">
             لا توجد حلقات لهذه المعلّمة
           </p>
@@ -109,7 +108,7 @@ export function TeacherView({
           <section key={h.id} className="mb-6">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="font-kufi text-base font-bold text-plum-700">
-                🕌 {halaqaTitle(h)}
+                {halaqaTitle(h)}
               </h2>
               {isAdmin && (
                 <button
@@ -156,7 +155,7 @@ export function TeacherView({
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-cream-dark bg-white/90 p-3 backdrop-blur">
           <div className="mx-auto flex max-w-2xl gap-2">
             {isAdmin ? (
-              <PrimaryBtn onClick={openEdit}>✏️ تعديل بيانات المعلّمة</PrimaryBtn>
+              <PrimaryBtn onClick={openEdit}>تعديل بيانات المعلّمة</PrimaryBtn>
             ) : (
               bottomExtra
             )}
@@ -170,7 +169,7 @@ export function TeacherView({
         onClose={() => setAdding(null)}
         title="إضافة طالبة"
       >
-        <Field label="اسم الطالبة" icon="🌸">
+        <Field label="اسم الطالبة" icon="">
           <input
             className={inputCls}
             value={newName}
@@ -192,14 +191,14 @@ export function TeacherView({
       {/* تعديل المعلّمة — للإدارة فقط */}
       {isAdmin && (
         <Sheet open={editing} onClose={() => setEditing(false)} title="تعديل المعلّمة">
-          <Field label="الاسم" icon="👩‍🏫">
+          <Field label="الاسم" icon="">
             <input
               className={inputCls}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
             />
           </Field>
-          <Field label="حلقاتها" icon="🕌">
+          <Field label="حلقاتها" icon="">
             <div className="grid gap-2">
               {halaqas.map((h) => (
                 <label
@@ -227,7 +226,7 @@ export function TeacherView({
               ))}
             </div>
           </Field>
-          <Field label="تشارك طالبات معلّمة أخرى (حلقة مشتركة)" icon="👭">
+          <Field label="تشارك طالبات معلّمة أخرى (حلقة مشتركة)" icon="">
             <p className="mb-2 text-[11px] text-silver-600">
               تظهر لها طالبات المعلّمة المختارة وتسجّل لهنّ من رابطها — تأكّدي أن حلقتهنّ ضمن «حلقاتها» أعلاه
             </p>
@@ -253,7 +252,7 @@ export function TeacherView({
                       }
                       className="h-4 w-4 accent-plum-600"
                     />
-                    👩‍🏫 {t.name}
+                    {t.name}
                   </label>
                 ))}
             </div>

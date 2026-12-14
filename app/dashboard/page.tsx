@@ -45,7 +45,7 @@ function Row({
           {r.student.name}
         </span>
         <span className="block text-[10px] text-silver-600">
-          🕌 {r.halaqaLabel}
+          {r.halaqaLabel}
         </span>
       </span>
       <span className="shrink-0 text-xs font-bold text-plum-700">{metric}</span>
@@ -89,15 +89,15 @@ function DashboardInner() {
   };
 
   const kpis = [
-    { l: "طالبة", v: list.length, i: "🌸" },
-    { l: "نشِطة هذا الأسبوع", v: weekActive.length, i: "✅" },
-    { l: "لم يُسجَّل لهن آخر لقاء", v: missed.length, i: "⏳" },
-    { l: "متأخرات عن الخطة", v: behind.length, i: "📉" },
+    { l: "طالبة", v: list.length, i: "" },
+    { l: "نشِطة هذا الأسبوع", v: weekActive.length, i: "" },
+    { l: "لم يُسجَّل لهن آخر لقاء", v: missed.length, i: "" },
+    { l: "متأخرات عن الخطة", v: behind.length, i: "" },
   ];
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="📊 لوحة المتابعة" back="/" />
+      <PageHeader title="لوحة المتابعة" back="/" />
 
       {/* النطاق */}
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -123,7 +123,7 @@ function DashboardInner() {
           <div key={k.l} className="card rounded-2xl px-1 py-3 text-center">
             <p className="text-lg font-bold text-plum-800">{ar(k.v)}</p>
             <p className="mt-0.5 text-[10px] font-bold leading-snug text-silver-600">
-              {k.i} {k.l}
+              {k.l}
             </p>
           </div>
         ))}
@@ -142,10 +142,10 @@ function DashboardInner() {
         <section className="mb-5">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="font-kufi text-sm font-bold text-plum-800">
-              ⏳ لم يُسجَّل لهن آخر لقاء ({ar(missed.length)})
+              لم يُسجَّل لهن آخر لقاء ({ar(missed.length)})
             </h2>
             <Link href="/followup" className="shrink-0 text-xs font-bold text-plum-700 underline">
-              👩‍🏫 ذكّري المعلّمات ←
+              ذكّري المعلّمات ←
             </Link>
           </div>
           <div className="grid gap-1.5">
@@ -153,7 +153,7 @@ function DashboardInner() {
               <Row
                 key={r.student.id}
                 r={r}
-                metric={teacherOf(r.student) ? `👩‍🏫 ${teacherOf(r.student)}` : "بلا معلّمة"}
+                metric={teacherOf(r.student) ? `${teacherOf(r.student)}` : "بلا معلّمة"}
                 onOpen={setSelected}
               />
             ))}
@@ -164,7 +164,7 @@ function DashboardInner() {
       {absents.length > 0 && (
         <section className="mb-5">
           <h2 className="mb-2 font-kufi text-sm font-bold text-plum-800">
-            🚫 غيابات متتالية ({ar(absents.length)})
+            غيابات متتالية ({ar(absents.length)})
           </h2>
           <div className="grid gap-1.5">
             {absents.map((r) => (
@@ -182,7 +182,7 @@ function DashboardInner() {
       {behind.length > 0 && (
         <section className="mb-5">
           <h2 className="mb-2 font-kufi text-sm font-bold text-plum-800">
-            📉 متأخرات عن الخطة ({ar(behind.length)})
+            متأخرات عن الخطة ({ar(behind.length)})
           </h2>
           <div className="grid gap-1.5">
             {behind.map((r) => (
@@ -200,14 +200,14 @@ function DashboardInner() {
       {topWeek.length > 0 && (
         <section className="mb-5">
           <h2 className="mb-2 font-kufi text-sm font-bold text-plum-800">
-            🌟 الأنشط هذا الأسبوع
+            الأنشط هذا الأسبوع
           </h2>
           <div className="grid gap-1.5">
             {topWeek.map((r, i) => (
               <Row
                 key={r.student.id}
                 r={r}
-                metric={`${["🥇", "🥈", "🥉"][i]} ${ar(r.weekPoints)} نقطة`}
+                metric={`${ar(r.weekPoints)} نقطة`}
                 onOpen={setSelected}
               />
             ))}
@@ -217,7 +217,6 @@ function DashboardInner() {
 
       {missed.length === 0 && absents.length === 0 && behind.length === 0 && (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">🌤️</p>
           <p className="mt-2 font-kufi font-bold text-plum-800">
             كل شيء على ما يرام
           </p>
@@ -230,7 +229,7 @@ function DashboardInner() {
       {/* كل الطالبات — نظرة سريعة */}
       <section className="mb-5">
         <h2 className="mb-2 font-kufi text-sm font-bold text-plum-800">
-          🌸 كل الطالبات ({ar(list.length)})
+          كل الطالبات ({ar(list.length)})
         </h2>
         <div className="grid gap-1.5">
           {[...list]

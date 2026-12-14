@@ -92,9 +92,9 @@ export function HonorMonthCard({
     const first = rows[0].boards[0];
     return (
       <div className="card mb-4 rounded-2xl px-4 py-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">🏆 {first.title}</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">{first.title}</p>
         <p className="text-xs font-bold text-silver-600">
-          🔒 تُفتح للاختيار يوم اللقاء {ar(first.to)} — {dayLabel(first.endDate)}
+          تُفتح للاختيار يوم اللقاء {ar(first.to)} — {dayLabel(first.endDate)}
         </p>
       </div>
     );
@@ -112,7 +112,7 @@ export function HonorMonthCard({
     <div className="card mb-4 overflow-hidden rounded-2xl border-2 border-amber-200">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between gap-2 px-4 py-3 text-start">
         <span>
-          <span className="block font-kufi text-base font-bold text-plum-800">🏆 {sameBoard ? head.title : "لوحة الشرف"}</span>
+          <span className="block font-kufi text-base font-bold text-plum-800">{sameBoard ? head.title : "لوحة الشرف"}</span>
           <span className="block text-xs font-bold text-silver-600">
             {myCount ? `✓ اخترتِ ${ar(myCount)}` : "اختاري طالبة أو أكثر تميّزت في هذه اللقاءات"}
             {live.length === 1 && ` · ${boardRange(head)}`}
@@ -128,7 +128,7 @@ export function HonorMonthCard({
             return (
               <div key={halaqa.id} className="mb-4 last:mb-0">
                 <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
-                  {live.length > 1 && <>🕌 {halaqaTitle(halaqa)} · </>}🏆 {b.title} — {boardRange(b)}
+                  {live.length > 1 && <>{halaqaTitle(halaqa)} · </>}{b.title} — {boardRange(b)}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {list.map((s) => {
@@ -143,9 +143,9 @@ export function HonorMonthCard({
                           on ? "bg-plum-600 text-white shadow" : "bg-cream text-plum-800"
                         }`}
                       >
-                        {on ? "🏆 " : ""}
+                        {on ? "✓ " : ""}
                         {s.name.split(" ").slice(0, 2).join(" ")}
-                        {w > 0 && <span className={`ms-1 ${on ? "text-amber-200" : "text-amber-600"}`}>🏅{ar(w)}</span>}
+                        {w > 0 && <span className={`ms-1 ${on ? "text-amber-200" : "text-amber-600"}`}>★{ar(w)}</span>}
                       </button>
                     );
                   })}
@@ -153,7 +153,7 @@ export function HonorMonthCard({
               </div>
             );
           })}
-          <p className="mt-3 text-[11px] font-bold text-silver-600">🏅 الرقم = مرات «متميزة اللقاء» في لقاءات هذه اللوحة · الاختيار يُحفظ فوراً</p>
+          <p className="mt-3 text-[11px] font-bold text-silver-600">★ الرقم = مرات «متميزة اللقاء» في لقاءات هذه اللوحة · الاختيار يُحفظ فوراً</p>
         </div>
       )}
     </div>

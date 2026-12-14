@@ -22,6 +22,8 @@ import { ThemeToggle } from "./theme-toggle";
 import { PushToggle } from "./push-toggle";
 import { PushPrompt } from "./push-prompt";
 import { teacherFollowups } from "@/lib/followup";
+import { PlumHead } from "./ui";
+import { Icon } from "./icons";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 
@@ -94,18 +96,28 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
     setTimeout(() => document.getElementById(`qs-${hid}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
+  // سطر ذهبي في الرأس: لقاء اليوم إن كان، وإلا اللقاء القادم
+  const headLine = (() => {
+    const cs = herHalaqas.map((h) => currentOf.get(h.id)).filter((c): c is NonNullable<typeof c> => !!c);
+    const t = cs.find((c) => c.isToday);
+    if (t) return `لقاؤكِ اليوم: اللقاء ${ar(t.n)}`;
+    const nx = cs.find((c) => c.next);
+    return nx?.next ? `لقاؤكِ القادم: ${nx.next}` : cs.length ? "أتممتِ لقاءات الفصل، بارك الله في جهدكِ" : "";
+  })();
+
   return (
-    <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">
-      {/* ترحيب */}
-      <div className="name-box mb-4 rounded-3xl px-5 py-5 text-white">
-        <p className="text-sm text-white/80">أهلاً معلّمتنا 🌷</p>
+    <main className="mx-auto max-w-2xl px-4 pb-28">
+      {/* ترحيب — رأس برقوقي بزخرفة ذهبية كما في رئيسية الطالبة */}
+      <PlumHead className="mb-4 pb-6">
+        <p className="text-xs text-white/80">أهلاً معلّمتنا</p>
         <h1 className="font-kufi text-2xl font-bold">{firstName}</h1>
-        <p className="mt-2 text-sm text-white/90">
+        <p className="mt-0.5 text-[11px] text-white/75">
           {herHalaqas.length === 0
-            ? "لم تُسند لكِ حلقة بعد — تواصلي مع الإدارة"
+            ? "لم تُسند لكِ حلقة بعد، تواصلي مع الإدارة"
             : `${ar(total)} طالبة · ${herHalaqas.map(halaqaTitle).join(" · ")}`}
         </p>
-      </div>
+        {headLine && <p className="mt-2 text-[12.5px] font-bold leading-relaxed text-[#e6cf9a]">{headLine}</p>}
+      </PlumHead>
 
       {/* 🔔 إشعارات جوال المعلّمة: تذكير تسجيل اللقاءات الناقصة (تلقائي ٩ م، ومن «متابعة المعلّمات») */}
       <PushPrompt owner={{ teacher: true }} enabled />
@@ -114,13 +126,17 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
       {/* 📋 المطلوب منكِ */}
       {herHalaqas.length > 0 &&
         (tasks.length === 0 ? (
-          <div className="mb-5 rounded-2xl bg-emerald-50 px-4 py-3 text-center font-kufi text-base font-bold text-emerald-800 ring-1 ring-emerald-200">
-            ✅ كل اللقاءات الماضية مسجّلة — جزاكِ الله خيراً
+          <div className="mb-5 flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-center font-kufi text-base font-bold text-emerald-800 ring-1 ring-emerald-200">
+            <Icon name="check" size={18} />
+            كل اللقاءات الماضية مسجّلة، جزاكِ الله خيراً
           </div>
         ) : (
           <div className="mb-5 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
-            <p className="font-kufi text-base font-bold text-amber-900">📋 المطلوب منكِ — لقاءات لم تُسجَّل</p>
-            <p className="mb-2 text-xs text-amber-800">ابدئي بالأقدم؛ لا يُفتح اللقاء التالي قبل تسجيل ما قبله 🔒</p>
+            <p className="flex items-center gap-2 font-kufi text-base font-bold text-amber-900">
+              <Icon name="clipboard" size={18} />
+              المطلوب منكِ: لقاءات لم تُسجَّل
+            </p>
+            <p className="mb-2 text-xs text-amber-800">ابدئي بالأقدم، فلا يُفتح اللقاء التالي قبل تسجيل ما قبله</p>
             <div className="grid gap-2">
               {tasks.map((t) => (
                 <button
@@ -131,14 +147,14 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-plum-800">
-                      لقاء {ar(t.n)} · {t.label}
+                      لقاء {ar(t.n)}: {t.label}
                     </span>
                     <span className="block text-xs text-silver-600">
                       {herHalaqas.length > 1 ? `${halaqaTitle(t.h)} · ` : ""}
                       {ar(t.count)} طالبة لم تُسجَّل
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">سجّليه ←</span>
+                  <span className="shrink-0 rounded-lg bg-plum-600 px-3 py-1.5 text-sm font-bold text-white">سجّليه</span>
                 </button>
               ))}
             </div>
@@ -162,12 +178,15 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
         const f = focus?.hid === h.id ? focus : null;
         return (
           <section key={h.id} id={`qs-${h.id}`} className="mb-8 scroll-mt-4">
-            <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-cream-dark">
-              <div className="min-w-0">
-                <h2 className="font-kufi text-lg font-bold text-plum-800">🕌 {halaqaTitle(h)}</h2>
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-gold/30 bg-white px-4 py-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+                <Icon name="mosque" size={22} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-kufi text-lg font-bold text-plum-800">{halaqaTitle(h)}</h2>
                 {cur ? (
-                  <p className={`text-sm font-bold ${cur.isToday ? "text-emerald-700" : "text-plum-700"}`}>
-                    {cur.isToday ? "📍 لقاء اليوم" : "📅 آخر لقاء"}: {ar(cur.n)} — {cur.date}
+                  <p className={`text-sm font-bold ${cur.isToday ? "text-gold" : "text-plum-700"}`}>
+                    {cur.isToday ? "لقاء اليوم" : "آخر لقاء"}: {ar(cur.n)}، {cur.date}
                   </p>
                 ) : (
                   <p className="text-xs text-silver-600">لم تُحدَّد بداية الفصل لهذه الحلقة بعد</p>
@@ -179,7 +198,6 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
                     recorded === all.length ? "bg-emerald-100 text-emerald-800" : "bg-plum-50 text-plum-800"
                   }`}
                 >
-                  {recorded === all.length ? "✅ " : ""}
                   {ar(recorded)}/{ar(all.length)}
                 </span>
               )}
@@ -194,7 +212,7 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
                   ...shareIds
                     .map((tid) => ({
                       key: tid,
-                      title: `👭 مع المعلّمة ${teachers.find((t) => t.id === tid)?.name ?? ""}`,
+                      title: `مع المعلّمة ${teachers.find((t) => t.id === tid)?.name ?? ""}`,
                       list: sharedOf(h, tid),
                     }))
                     .filter((g) => g.list.length > 0),
@@ -218,36 +236,41 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
       {total > 0 && (
         <Link
           href="/recite-print"
-          className="card mb-4 flex items-center justify-between gap-2 rounded-2xl px-4 py-3 active:scale-[0.99]"
+          className="mb-4 flex items-center gap-3 rounded-2xl border border-gold/30 bg-white px-4 py-3 active:scale-[0.99]"
         >
-          <span>
-            <span className="block font-kufi text-base font-bold text-plum-800">🖨️ طباعة سجل التسميع</span>
-            <span className="block text-xs font-bold text-silver-600">ما سمّعته طالباتكِ في كل لقاءات الفصل</span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+            <Icon name="printer" size={21} />
           </span>
-          <span className="text-plum-600">←</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-kufi text-base font-bold text-plum-800">طباعة سجل التسميع</span>
+            <span className="block text-xs text-silver-600">ما سمّعته طالباتكِ في كل لقاءات الفصل</span>
+          </span>
+          <Icon name="chev" size={18} className="shrink-0 text-gold" />
         </Link>
       )}
 
       <NotificationsCard halaqaIds={teacher.halaqaIds} />
 
       {/* ⚙️ المساعدة والإعدادات — مطويّة لتبقى الشاشة بسيطة */}
-      <details className="mt-6 rounded-2xl bg-white shadow-sm ring-1 ring-cream-dark open:pb-3">
-        <summary className="cursor-pointer list-none px-4 py-3 font-kufi text-base font-bold text-plum-800">
-          ❓ المساعدة والإعدادات <span className="float-start text-plum-500">▾</span>
+      <details className="mt-6 rounded-2xl border border-gold/30 bg-white open:pb-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-kufi text-base font-bold text-plum-800">
+          <Icon name="tour" size={19} className="text-gold" />
+          <span className="flex-1">المساعدة والإعدادات</span>
+          <Icon name="down" size={18} className="text-gold" />
         </summary>
         <div className="grid gap-3 px-4">
           <ol className="grid gap-2 text-sm leading-relaxed text-ink">
             {[
-              ["📋", "تحت كل حلقة بطاقة التسجيل، واللقاء الحالي مختار تلقائياً. لتسجيل لقاء آخر غيّريه من قائمة «اللقاء»."],
-              ["✅", "كل طالبة «حاضرة ✓» بوردها كاملاً. من غابت اضغطي الزر ليصير «غائبة ✗»."],
-              ["➖➕", "من سمّعت أقل أو أكثر: − و+ يغيّران الأوجه، و✏️ يحدّد آية النهاية بدقة. ولإطفاء قسم لم تسمّعه اضغطي عليه."],
-              ["💾", "«اعتماد» عند كل طالبة، أو «حفظ الجميع» في الأسفل. يصير الزر أخضر «تم الاعتماد»."],
-              ["🔒", "لا يُفتح لقاء قبل تسجيل ما قبله — اضغطي «افتحي لقاء …» في الرسالة الصفراء."],
-              ["📝", "زر 📝 لملاحظة على لقاء الطالبة، واضغطي اسمها لفتح ملفها وخطتها."],
-              ["⭐", "زر ☆ بجانب الطالبة يمنحها نجمة «ماهرة» في هذا اللقاء — بتقديركِ لإتقانها، وتظهر لها في لوحة «🌟 الماهرات»."],
-            ].map(([icon, text], i) => (
+              "تحت كل حلقة بطاقة التسجيل، واللقاء الحالي مختار تلقائياً. لتسجيل لقاء آخر غيّريه من قائمة «اللقاء».",
+              "كل طالبة «حاضرة ✓» بوردها كاملاً. من غابت اضغطي الزر ليصير «غائبة ✗».",
+              "من سمّعت أقل أو أكثر: − و+ يغيّران الأوجه، وزر القلم يحدّد آية النهاية بدقة. ولإطفاء قسم لم تسمّعه اضغطي عليه.",
+              "«اعتماد» عند كل طالبة، أو «حفظ الجميع» في الأسفل. يصير الزر أخضر «تم الاعتماد».",
+              "لا يُفتح لقاء قبل تسجيل ما قبله. اضغطي «افتحي لقاء …» في الرسالة الذهبية.",
+              "زر الملاحظة بجانب «اعتماد» لملاحظة على لقاء الطالبة، واضغطي اسمها لفتح ملفها وخطتها.",
+              "زر «☆ ماهرة اليوم؟» تحت اسم الطالبة يمنحها نجمة «ماهرة» في هذا اللقاء بتقديركِ لإتقانها، وتظهر لها في لوحة «الماهرات».",
+            ].map((text, i) => (
               <li key={i} className="flex gap-2">
-                <span className="w-8 shrink-0 text-center">{icon}</span>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold/15 text-xs font-bold text-plum-800">{ar(i + 1)}</span>
                 <span>{text}</span>
               </li>
             ))}
@@ -258,9 +281,10 @@ export function TeacherScreen({ teacher, onLogout }: { teacher: Teacher; onLogou
             onClick={() => {
               if (window.confirm("تسجيل الخروج من هذا الجهاز؟")) onLogout();
             }}
-            className="w-full rounded-xl border border-red-200 bg-red-50 py-2.5 text-sm font-bold text-red-700"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 py-2.5 text-sm font-bold text-red-700"
           >
-            🚪 تسجيل الخروج
+            <Icon name="logout" size={16} />
+            تسجيل الخروج
           </button>
         </div>
       </details>

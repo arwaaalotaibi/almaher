@@ -53,14 +53,14 @@ export function PlanConfirmGate({
   };
 
   const rows: { icon: string; label: string; value: string }[] = [
-    { icon: "📖", label: "الحفظ في كل لقاء", value: partOn(p, "hifz") && p.hifz ? amountLabel(p.hifz, unitOf(p.hifzUnit)) : "لا يوجد" },
+    { icon: "", label: "الحفظ في كل لقاء", value: partOn(p, "hifz") && p.hifz ? amountLabel(p.hifz, unitOf(p.hifzUnit)) : "لا يوجد" },
     ...(partOn(p, "hifz") && !partOn(p, "tathbit")
-      ? [{ icon: "📌", label: "التثبيت", value: "لا يوجد هذا الفصل" }]
+      ? [{ icon: "", label: "التثبيت", value: "لا يوجد هذا الفصل" }]
       : []),
-    { icon: "🔁", label: "المراجعة في كل لقاء", value: partOn(p, "murajaah") && p.murajaah ? amountLabel(p.murajaah, unitOf(p.murUnit)) : "لا يوجد" },
-    { icon: "🧭", label: "الاتجاه", value: dirLabel(isDesc(p)) },
+    { icon: "", label: "المراجعة في كل لقاء", value: partOn(p, "murajaah") && p.murajaah ? amountLabel(p.murajaah, unitOf(p.murUnit)) : "لا يوجد" },
+    { icon: "", label: "الاتجاه", value: dirLabel(isDesc(p)) },
     {
-      icon: "🚩",
+      icon: "",
       label: "بداية الفصل",
       value: p.startSurah ? `سورة ${p.startSurah} — آية ${ar(p.startAyah ?? 1)}` : "لم تُحدَّد",
     },
@@ -73,7 +73,7 @@ export function PlanConfirmGate({
         <img src="/logo.png" alt="الماهر" className="mx-auto mb-3 h-16 w-auto" />
         <h1 className="font-kufi text-2xl font-bold text-plum-800">تأكيد خطة الفصل</h1>
         <p className="mt-2 rounded-xl bg-plum-50 px-4 py-2.5 text-sm font-bold text-plum-700">
-          {student.name} 🌸 — هذه خطتكِ في {halaqaTitle(halaqa)}
+          {student.name} — هذه خطتكِ في {halaqaTitle(halaqa)}
           {termLabel && (
             <span className="block text-xs font-medium text-plum-600">الفصل يبدأ {termLabel}</span>
           )}
@@ -108,14 +108,14 @@ export function PlanConfirmGate({
       {!reporting ? (
         <div className="mt-5 grid gap-2">
           <PrimaryBtn onClick={confirm} className={busy ? "opacity-60" : ""}>
-            {busy ? "جاري الحفظ…" : "✅ الخطة صحيحة"}
+            {busy ? "جاري الحفظ…" : "الخطة صحيحة"}
           </PrimaryBtn>
           <button
             type="button"
             onClick={() => setReporting(true)}
             className="w-full rounded-xl border-2 border-amber-400 bg-amber-50 py-3 font-kufi text-base font-bold text-amber-900 transition active:scale-[0.98]"
           >
-            ⚠️ فيها خطأ
+            فيها خطأ
           </button>
         </div>
       ) : (

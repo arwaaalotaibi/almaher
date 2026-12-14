@@ -86,9 +86,9 @@ const BLOB_KEY = "exam-review";
 const localKey = (id: string) => `almaher-exam-review-${id}`;
 
 const RATINGS: { key: Rating; icon: string; label: string; cls: string }[] = [
-  { key: "g", icon: "🟢", label: "متقن", cls: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-  { key: "y", icon: "🟡", label: "متوسط", cls: "border-amber-200 bg-amber-50 text-amber-800" },
-  { key: "r", icon: "🔴", label: "يحتاج إعادة", cls: "border-red-200 bg-red-50 text-red-800" },
+  { key: "g", icon: "●", label: "متقن", cls: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  { key: "y", icon: "●", label: "متوسط", cls: "border-amber-200 bg-amber-50 text-amber-800" },
+  { key: "r", icon: "●", label: "يحتاج إعادة", cls: "border-red-200 bg-red-50 text-red-800" },
 ];
 const RATE_CLS: Record<Rating, string> = {
   g: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -153,7 +153,7 @@ export function ExamReviewStrip({
       goal <= 0
         ? `راجعتِ ${ar(R.pct)}٪ من مقرركِ`
         : doneF >= goal - 0.01
-          ? "أتممتِ هدف اليوم ✅"
+          ? "أتممتِ هدف اليوم ✓"
           : doneF > 0
             ? `هدف اليوم ${facesOf(goal)} · راجعتِ ${facesOf(doneF)}`
             : `هدف اليوم ${facesOf(goal)}`;
@@ -534,7 +534,7 @@ export function ExamReviewCard({
   else if (fc.finish)
     hint =
       fc.spare > 0
-        ? { text: `✅ على ترتيبكِ تُتمّين مقرركِ ويبقى ${dayText(fc.spare)} للمراجعة الثانية`, tone: "ok" }
+        ? { text: `✓ على ترتيبكِ تُتمّين مقرركِ ويبقى ${dayText(fc.spare)} للمراجعة الثانية`, tone: "ok" }
         : { text: dueInfo?.own ? "على ترتيبكِ تُتمّين مقرركِ في آخر يوم من موعدكِ، حاولي أن تتقدّمي قليلاً" : "على ترتيبكِ تُتمّين مقرركِ قبل الاختبار بيوم، حاولي أن تتقدّمي قليلاً", tone: "plain" };
   else
     hint = {
@@ -558,8 +558,8 @@ export function ExamReviewCard({
         : "اليوم راحة في ترتيبكِ"
       : doneF >= goal - 0.01
         ? doneF >= goal + 1
-          ? `أتممتِ هدف اليوم ✅ وزدتِ عليه 🌟 · راجعتِ ${facesOf(doneF)}`
-          : "أتممتِ هدف اليوم ✅"
+          ? `أتممتِ هدف اليوم ✓ وزدتِ عليه 🌟 · راجعتِ ${facesOf(doneF)}`
+          : "أتممتِ هدف اليوم ✓"
         : doneF > 0
           ? `هدف اليوم ${facesOf(goal)} · راجعتِ ${facesOf(doneF)}`
           : `هدف اليوم ${facesOf(goal)}`;
@@ -831,9 +831,9 @@ export function ExamReviewCard({
               })}
             </div>
             <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-bold text-silver-600">
-              <span>🟢 متقن {ar(counts.g)}</span>
-              <span>🟡 متوسط {ar(counts.y)}</span>
-              <span>🔴 إعادة {ar(counts.r)}</span>
+              <span><span className="text-emerald-600">●</span> متقن {ar(counts.g)}</span>
+              <span><span className="text-amber-500">●</span> متوسط {ar(counts.y)}</span>
+              <span><span className="text-red-600">●</span> إعادة {ar(counts.r)}</span>
               <span>⚪ باقي {ar(counts.rest)}</span>
             </p>
             <p className="mt-1 text-center text-[11px] text-silver-600">
@@ -1280,7 +1280,7 @@ function PlanSheet({
         {plan.map((d) => {
           const isToday = d.iso === today;
           const label = dayWhat(d, mode, isToday ? doneToday : []);
-          const what = label || (d.goal <= 0 ? "راحة" : "أتممتِ هدف هذا اليوم ✅");
+          const what = label || (d.goal <= 0 ? "راحة" : "أتممتِ هدف هذا اليوم ✓");
           // اليوم: ما رُوجع + ما بقي
           const amount = isToday ? Math.round((doneFaces + d.faces) * 4) / 4 : d.pieces.length ? d.faces : d.goal;
           return (
@@ -1296,7 +1296,7 @@ function PlanSheet({
               {isToday && doneFaces > 0 && (
                 <p className="mt-0.5 text-[11px] font-bold text-emerald-700">
                   راجعتِ منها {facesOf(doneFaces)}
-                  {d.faces > 0 ? ` · بقي ${facesOf(d.faces)}` : " ✅"}
+                  {d.faces > 0 ? ` · بقي ${facesOf(d.faces)}` : " ✓"}
                 </p>
               )}
             </div>
@@ -1318,7 +1318,7 @@ function HelpLink({ onClick }: { onClick: () => void }) {
 const HELP: { i: string; t: string; d: string }[] = [
   { i: "١", t: "ابدئي", d: "اضغطي «ابدئي بالمقترح»، أو «أرتّبها بنفسي» لتحدّدي مقرركِ وكم وجهاً تراجعين كل يوم." },
   { i: "٢", t: "راجعي «مراجعة اليوم»", d: "يظهر لكِ من أين إلى أين. راجعيها ثم اضغطي «راجعتُها». وإن لم تكمليها فاضغطي «وقفتُ قبل نهايتها»." },
-  { i: "٣", t: "قيّمي حفظكِ", d: "🟢 متقن · 🟡 متوسط · 🔴 يحتاج إعادة. والأضعف يعود لكِ أولاً لتقوّيه." },
+  { i: "٣", t: "قيّمي حفظكِ", d: "متقن، أو متوسط، أو يحتاج إعادة. والأضعف يعود لكِ أولاً لتقوّيه." },
   { i: "٤", t: "راجعتِ شيئاً آخر؟", d: "اضغطي «راجعتُ موضعاً آخر» وحدّديه، أو اضغطي مربعه في الخريطة." },
   { i: "٥", t: "اختبري نفسكِ", d: "تظهر لكِ آية من مقرركِ، فأكمليها من حفظكِ ثم اكشفي التكملة." },
   { i: "٦", t: "مواضع أخطائي", d: "اكتبي الآيات التي تتعثّرين فيها لتجديها في جدول واحد، واضغطي «أتقنتُه» حين تثبت." },
@@ -2103,9 +2103,9 @@ function QuizSheet({
             <p className="mt-1 text-sm font-bold text-plum-700">{tally.total && tally.ok === tally.total ? "ما شاء الله، بلا أخطاء 🌟" : tally.ok * 2 >= tally.total ? "أحسنتِ، وقوّي ما تعثّرتِ فيه 💪" : "لا بأس، راجعي مواضعكِ وأعيدي المحاولة 💪"}</p>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center font-kufi text-xs font-bold">
-            <p className="rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-emerald-800">✅ أكملتُها {ar(tally.ok)}</p>
-            <p className="rounded-xl border border-amber-200 bg-amber-50 py-2 text-amber-800">🟡 تعثّرتُ {ar(mid.length)}</p>
-            <p className="rounded-xl border border-red-200 bg-red-50 py-2 text-red-800">🔴 لم أتذكّر {ar(no.length)}</p>
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-emerald-800">✓ أكملتُها {ar(tally.ok)}</p>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 py-2 text-amber-800">● تعثّرتُ {ar(mid.length)}</p>
+            <p className="rounded-xl border border-red-200 bg-red-50 py-2 text-red-800">● لم أتذكّر {ar(no.length)}</p>
           </div>
           {spent && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-bold leading-relaxed text-amber-800">{kind === "notes" && !redo ? `مررتِ على مواضع أخطائكِ كلها، وهي ${ar(tally.total)}.` : `انتهت أسئلة هذا الاختيار الجديدة لليوم، فتوقّف الاختبار عند ${ar(tally.total)}.`}</p>}
           {(no.length > 0 || mid.length > 0) && (
@@ -2114,7 +2114,7 @@ function QuizSheet({
               <ul className="mt-2 space-y-1.5">
                 {[...no, ...mid].map((x, i) => (
                   <li key={i} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold ${x.res === "no" ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-                    <span>{x.res === "no" ? "🔴" : "🟡"}</span>
+                    <span>●</span>
                     <span className="min-w-0 flex-1">{quizSpot(x.pick)}</span>
                   </li>
                 ))}
@@ -2292,13 +2292,13 @@ function QuizSheet({
               <p className="mt-4 text-center font-kufi text-sm font-bold text-plum-800">كيف كانت تكملتكِ؟</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <button type="button" onClick={() => answer("ok")} className="rounded-2xl border border-emerald-200 bg-emerald-50 px-1 py-3 font-kufi text-sm font-bold text-emerald-800 active:scale-95">
-                  <span className="block text-lg">✅</span>أكملتُها
+                  <span className="block text-lg text-emerald-600">✓</span>أكملتُها
                 </button>
                 <button type="button" onClick={() => answer("mid")} className="rounded-2xl border border-amber-200 bg-amber-50 px-1 py-3 font-kufi text-sm font-bold text-amber-800 active:scale-95">
-                  <span className="block text-lg">🟡</span>تعثّرتُ
+                  <span className="block text-lg text-amber-500">●</span>تعثّرتُ
                 </button>
                 <button type="button" onClick={() => answer("no")} className="rounded-2xl border border-red-200 bg-red-50 px-1 py-3 font-kufi text-sm font-bold text-red-800 active:scale-95">
-                  <span className="block text-lg">🔴</span>لم أتذكّر
+                  <span className="block text-lg text-red-600">●</span>لم أتذكّر
                 </button>
               </div>
               <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">
@@ -2746,10 +2746,10 @@ function SetupSheet({
               ? "🌟 راجعتِ مقرركِ كاملاً، وهذا ترتيب مراجعتكِ الثانية"
               : fc.finish
                 ? fc.spare > 0
-                  ? `✅ بهذا الترتيب تُتمّين مقرركِ ويبقى ${dayText(fc.spare)} ${beforeTxt} للمراجعة الثانية`
+                  ? `✓ بهذا الترتيب تُتمّين مقرركِ ويبقى ${dayText(fc.spare)} ${beforeTxt} للمراجعة الثانية`
                   : endOk
-                    ? "✅ بهذا الترتيب تُتمّين مقرركِ في موعدكِ"
-                    : "✅ بهذا الترتيب تُتمّين مقرركِ قبل الاختبار بيوم"
+                    ? "✓ بهذا الترتيب تُتمّين مقرركِ في موعدكِ"
+                    : "✓ بهذا الترتيب تُتمّين مقرركِ قبل الاختبار بيوم"
                 : `بهذا الترتيب تراجعين ${facesOf(fc.planned)} من ${facesOf(fc.left)}. زيدي أوجه أحد أيامكِ لتُتمّي مقرركِ`}
           </p>
         )}

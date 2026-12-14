@@ -15,10 +15,10 @@ const byName = (a: AchievementRow, b: AchievementRow) => a.st.name.localeCompare
 
 type Tab = "perfect" | "ahead" | "behind" | "top";
 const TABS: { key: Tab; icon: string; label: string; hint: string }[] = [
-  { key: "perfect", icon: "🌟", label: "المواظبات", hint: "حضرن كل لقاءات الحلقة من بداية الفصل، وكلها مسجّلة" },
-  { key: "ahead", icon: "🚀", label: "المتقدمات عن الخطة", hint: "موضع حفظهن أبعد من المطلوب في الخطة حتى آخر لقاء مسجّل" },
-  { key: "behind", icon: "⏳", label: "المتأخرات عن الخطة", hint: "موضع حفظهن دون المطلوب في الخطة حتى آخر لقاء مسجّل" },
-  { key: "top", icon: "🏆", label: "الأكثر حفظاً", hint: "مجموع أوجه الحفظ الجديد المسمَّعة هذا الفصل" },
+  { key: "perfect", icon: "", label: "المواظبات", hint: "حضرن كل لقاءات الحلقة من بداية الفصل، وكلها مسجّلة" },
+  { key: "ahead", icon: "", label: "المتقدمات عن الخطة", hint: "موضع حفظهن أبعد من المطلوب في الخطة حتى آخر لقاء مسجّل" },
+  { key: "behind", icon: "", label: "المتأخرات عن الخطة", hint: "موضع حفظهن دون المطلوب في الخطة حتى آخر لقاء مسجّل" },
+  { key: "top", icon: "", label: "الأكثر حفظاً", hint: "مجموع أوجه الحفظ الجديد المسمَّعة هذا الفصل" },
 ];
 
 /** 📊 قوائم الإنجاز — للإدارة: المواظبات، المتقدمات والمتأخرات عن الخطة بالأوجه، والأكثر حفظاً؛ مع الطباعة */
@@ -120,23 +120,23 @@ function Achievements() {
             → رجوع
           </button>
           <button type="button" className="act print" onClick={() => window.print()}>
-            🖨️ طباعة القائمة
+            طباعة القائمة
           </button>
         </div>
         <div className="row">
           <select value={halaqaId} onChange={(e) => setHalaqaId(e.target.value)} aria-label="الحلقة">
-            <option value="">🕌 كل الحلقات</option>
+            <option value="">كل الحلقات</option>
             {sortedHalaqas.map((h) => (
               <option key={h.id} value={h.id}>
-                🕌 {halaqaTitle(h)}
+                {halaqaTitle(h)}
               </option>
             ))}
           </select>
           <select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} aria-label="المعلّمة">
-            <option value="">👩‍🏫 كل المعلّمات</option>
+            <option value="">كل المعلّمات</option>
             {sortedTeachers.map((t) => (
               <option key={t.id} value={t.id}>
-                👩‍🏫 {t.name}
+                {t.name}
               </option>
             ))}
           </select>
@@ -144,7 +144,7 @@ function Achievements() {
         <div className="tabs">
           {TABS.map((t) => (
             <button key={t.key} type="button" className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>
-              {t.icon} {t.label}
+              {t.label}
               <small>{ar(lists[t.key].length)} طالبة</small>
             </button>
           ))}
@@ -156,7 +156,7 @@ function Achievements() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" />
           <h1>
-            {meta.icon} {meta.label}
+            {meta.label}
           </h1>
           <p className="sub">
             {scopeLabel || "كل الحلقات"} · {ar(list.length)} طالبة
@@ -217,7 +217,7 @@ function Achievements() {
 
         {tab === "perfect" && waiting.length > 0 && (
           <div className="note">
-            <b>⏳ بلا غياب، لكن لهن لقاءات لم تُسجَّل بعد ({ar(waiting.length)}):</b> يدخلن القائمة بعد أن تسجّل المعلّمة اللقاءات الناقصة.
+            <b>بلا غياب، لكن لهن لقاءات لم تُسجَّل بعد ({ar(waiting.length)}):</b> يدخلن القائمة بعد أن تسجّل المعلّمة اللقاءات الناقصة.
             <br />
             {waiting.map((r) => `${r.st.name} (${ar(r.unlogged)})`).join(" · ")}
           </div>

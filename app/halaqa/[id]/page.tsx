@@ -255,7 +255,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
           onClick={() => setPlanOpen((o) => !o)}
           className="flex w-full items-center justify-between"
         >
-          <span className="font-kufi text-sm font-bold text-plum-800">📅 خطة الفصل</span>
+          <span className="font-kufi text-sm font-bold text-plum-800">خطة الفصل</span>
           <span className="text-plum-600">{planOpen ? "▴" : "▾"}</span>
         </button>
         {!planOpen && (
@@ -325,7 +325,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
         <div className={planOpen ? "mt-3 grid grid-cols-2 gap-2" : "hidden"}>
           <label className="block">
             <span className="mb-1 block text-xs font-bold text-plum-700">
-              🎙️ يوم السرد القرآني
+              يوم السرد القرآني
             </span>
             <input
               type="date"
@@ -338,7 +338,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-bold text-plum-700">
-              🏁 يوم الاختبار
+              يوم الاختبار
             </span>
             <input
               type="date"
@@ -367,9 +367,8 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
           className="mb-4 rounded-2xl p-5 text-center text-white shadow"
           style={{ background: "linear-gradient(135deg,#5d3f4e,#a8894f)" }}
         >
-          <p className="text-3xl">🎓</p>
           <p className="mt-1 font-kufi text-lg font-bold">
-            انتهى الفصل — بارك الله في طالباتك!
+            انتهى الفصل، بارك الله في طالباتكِ
           </p>
           <p className="mt-1 text-sm text-white/90">
             اكتملت لقاءات الفصل ({meetingsLabel(halaqa.termSessions)}). ابدئي
@@ -380,7 +379,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             onClick={openNewTerm}
             className="mt-3 rounded-xl bg-white px-6 py-2.5 font-kufi text-sm font-bold text-plum-800 transition active:scale-[0.98]"
           >
-            🚀 بدء فصل جديد
+            بدء فصل جديد
           </button>
         </div>
       )}
@@ -398,7 +397,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             href="/plans"
             className="mb-3 block rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700"
           >
-            📋 تأكيد خطط الفصل: ✅ {ok.toLocaleString("ar-EG")} · ⚠️ {issue.toLocaleString("ar-EG")} · ⏳ {pending.toLocaleString("ar-EG")} — التفاصيل ‹
+            تأكيد خطط الفصل: أكّدن {ok.toLocaleString("ar-EG")}، ملاحظات {issue.toLocaleString("ar-EG")}، بالانتظار {pending.toLocaleString("ar-EG")}. التفاصيل ‹
           </Link>
         );
       })()}
@@ -414,7 +413,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             href="/absences"
             className="mb-3 block rounded-xl bg-amber-50 px-3 py-2 text-center text-xs font-bold text-amber-900"
           >
-            🚫 الغياب هذا الفصل: مرة {once.toLocaleString("ar-EG")} · مرتين {twice.toLocaleString("ar-EG")} · ٣ فأكثر {limit.toLocaleString("ar-EG")} — التفاصيل ‹
+            الغياب هذا الفصل: مرة {once.toLocaleString("ar-EG")} · مرتين {twice.toLocaleString("ar-EG")} · ٣ فأكثر {limit.toLocaleString("ar-EG")} — التفاصيل ‹
           </Link>
         );
       })()}
@@ -425,13 +424,12 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
           onClick={() => setShowCodes(true)}
           className="mx-auto mb-5 block rounded-full bg-plum-100 px-4 py-1.5 text-xs font-bold text-plum-700"
         >
-          🔑 عرض أرقام الدخول
+          عرض أرقام الدخول
         </button>
       )}
 
       {halaqaStudents.length === 0 && (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">🌱</p>
           <p className="mt-2 font-kufi font-bold text-plum-800">
             ابدئي بإضافة طالبات الحلقة
           </p>
@@ -445,7 +443,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
         <section key={g.key} className="mb-6">
           {(groups.length > 1 || g.key !== "none") && g.list.length > 0 && (
             <h2 className="mb-2 font-kufi text-base font-bold text-plum-700">
-              👩‍🏫 {g.title}
+              {g.title}
             </h2>
           )}
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -499,14 +497,14 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             }}
             className="card w-24 shrink-0 rounded-xl text-sm font-bold text-plum-700"
           >
-            ✏️ تعديل
+            تعديل
           </button>
         </div>
       </div>
 
       {/* إضافة طالبة */}
       <Sheet open={adding} onClose={() => setAdding(false)} title="إضافة طالبة">
-        <Field label="اسم الطالبة" icon="🌸">
+        <Field label="اسم الطالبة" icon="">
           <input
             className={inputCls}
             value={newName}
@@ -515,7 +513,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             autoFocus
           />
         </Field>
-        <Field label="المعلّمة" icon="👩‍🏫">
+        <Field label="المعلّمة" icon="">
           <select
             className={inputCls}
             value={newTeacher}
@@ -552,11 +550,11 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
       <Sheet
         open={showCodes}
         onClose={() => setShowCodes(false)}
-        title="🔑 أرقام دخول الطالبات"
+        title="أرقام دخول الطالبات"
       >
         <p className="mb-3 text-sm text-silver-600">
           رسالة كل طالبة فيها رمزها ورابط يُدخلها مباشرة بضغطة واحدة.
-          📲 يفتح واتساب برسالة جاهزة، و📋 ينسخها.
+          زر «واتساب» يفتح رسالة جاهزة، وزر «نسخ» ينسخها.
         </p>
 
         {/* الحلقة كاملة دفعة واحدة — للمعلّمة أو لمجموعة الحلقة */}
@@ -573,7 +571,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             rel="noreferrer"
             className="rounded-xl bg-emerald-500 py-2.5 text-center text-xs font-bold text-white"
           >
-            📲 كل الرموز للمعلّمة
+            كل الرموز للمعلّمة
           </a>
           <button
             type="button"
@@ -588,7 +586,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             }
             className="rounded-xl bg-plum-600 py-2.5 text-xs font-bold text-white"
           >
-            {copied === "all" ? "✓ نُسخت" : "📋 نسخ كل الرموز"}
+            {copied === "all" ? "✓ نُسخت" : "نسخ كل الرموز"}
           </button>
           <button
             type="button"
@@ -600,7 +598,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
             }
             className="col-span-2 rounded-xl border-2 border-plum-300 bg-white py-2.5 text-xs font-bold text-plum-700"
           >
-            🖨️ طباعة بطاقات الرموز للتوزيع اليدوي
+            طباعة بطاقات الرموز للتوزيع اليدوي
           </button>
         </div>
 
@@ -632,7 +630,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
                       }`}
                       aria-label={`نسخ رسالة رمز ${s.name}`}
                     >
-                      {copied === s.id ? "✓" : "📋"}
+                      {copied === s.id ? "✓" : "نسخ"}
                     </button>
                     <a
                       href={whatsappLink(s.phone, codeMessage(s.name, s.code))}
@@ -641,7 +639,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
                       className="rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold text-white"
                       aria-label={`إرسال رمز ${s.name} عبر واتساب`}
                     >
-                      📲
+                      واتساب
                     </a>
                   </>
                 )}
@@ -655,14 +653,14 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
       <Sheet
         open={newTermOpen}
         onClose={() => setNewTermOpen(false)}
-        title="🚀 بدء فصل جديد"
+        title="بدء فصل جديد"
       >
         <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2.5 text-xs font-bold text-plum-700">
           يُحفظ الفصل الحالي كاملاً (جدوله وبيانات الطالبات وشاراتهن)، ثم يبدأ
           الفصل الجديد وكل طالبة تستأنف من آخر ما وصلت له.
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="أول لقاء في الفصل الجديد" icon="📅">
+          <Field label="أول لقاء في الفصل الجديد" icon="">
             <input
               type="date"
               className={inputCls}
@@ -670,7 +668,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
               onChange={(e) => setNewTermStart(e.target.value)}
             />
           </Field>
-          <Field label="عدد اللقاءات" icon="🔢">
+          <Field label="عدد اللقاءات" icon="">
             <input
               type="text"
               inputMode="numeric"
@@ -689,7 +687,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
         {halaqaStudents.length > 0 && (
           <div className="mb-3 rounded-2xl border border-cream-dark p-3">
             <p className="mb-2 text-xs font-bold text-plum-700">
-              🧭 من أين ستنطلق كل طالبة؟
+              من أين ستنطلق كل طالبة؟
             </p>
             <div className="grid gap-1.5">
               {halaqaStudents.map((s) => {
@@ -704,7 +702,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
                     </span>
                     <span className="text-[11px] font-bold text-silver-600">
                       {r.hifz
-                        ? `📖 ${r.hifz.surah} ${r.hifz.ayah.toLocaleString("ar-EG")}`
+                        ? `حفظ: ${r.hifz.surah} ${r.hifz.ayah.toLocaleString("ar-EG")}`
                         : "تُحدَّد من بياناتها"}
                     </span>
                   </div>
@@ -715,7 +713,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
         )}
 
         <PrimaryBtn onClick={startNewTerm}>
-          🚀 انطلقي بالفصل الجديد
+          انطلقي بالفصل الجديد
         </PrimaryBtn>
       </Sheet>
 
@@ -723,7 +721,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
       {withdrawnStudents.length > 0 && (
         <section className="mb-6">
           <h2 className="mb-2 font-kufi text-sm font-bold text-silver-600">
-            🚪 المنسحبات ({withdrawnStudents.length.toLocaleString("ar-EG")})
+            المنسحبات ({withdrawnStudents.length.toLocaleString("ar-EG")})
           </h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {withdrawnStudents.map((s) => (

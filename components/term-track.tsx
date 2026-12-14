@@ -27,7 +27,7 @@ export function TermTrack({
   return (
     <div className="border-t border-cream-dark px-3 py-3">
       <p className="mb-2 text-center text-[11px] font-bold text-plum-700">
-        🗓️ مسار الفصل — {n > 0 ? `${ar(n)} لقاءً ثم ` : ""}
+        مسار الفصل — {n > 0 ? `${ar(n)} لقاءً ثم ` : ""}
         {milestones.map((m) => m.label).join(" ثم ")}
       </p>
       <div className="flex items-stretch gap-2">

@@ -59,7 +59,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
         الدعم والاقتراحات
         {unreadAdmin > 0 && (
           <span className="rounded-full bg-plum-600 px-2 py-0.5 text-[10px] font-bold text-white">
-            ✉️ رسالة من الإدارة
+            رسالة من الإدارة
           </span>
         )}
         {hasNewReply && unreadAdmin === 0 && (
@@ -76,7 +76,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
       >
         <p className="mb-3 rounded-xl bg-plum-50 px-3 py-2.5 text-xs font-bold text-plum-700">
           واجهتك مشكلة في التطبيق؟ عندك فكرة تطوّره؟ اكتبيها وستصل الإدارة
-          مباشرة 🌸
+          مباشرة 
         </p>
 
         {/* نوع الرسالة */}
@@ -111,7 +111,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
           }
         />
         <PrimaryBtn onClick={send}>
-          {sent ? "وصلت رسالتك ✓" : "📨 إرسال"}
+          {sent ? "وصلت رسالتك ✓" : "إرسال"}
         </PrimaryBtn>
 
         {/* رسائلي السابقة وردود الإدارة */}
@@ -127,7 +127,7 @@ export function SupportBox({ studentId }: { studentId: string }) {
                   return (
                     <div key={m.id} className="rounded-xl border-2 border-plum-200 bg-plum-50 p-3">
                       <p className="mb-1 text-[11px] font-bold text-plum-700">
-                        ✉️ رسالة من الإدارة · {fmtDate(m.createdAt)}
+                        رسالة من الإدارة · {fmtDate(m.createdAt)}
                       </p>
                       <p className="text-sm font-bold text-plum-800">{m.body}</p>
                     </div>

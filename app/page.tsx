@@ -5,7 +5,8 @@ import { ALLOWED_ABSENCES, termAbsenceDates } from "@/lib/absence";
 import { isWithdrawn, planConfirmMark, studentCountLabel, useApp } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { teacherFollowups } from "@/lib/followup";
-import { Ribbon, useHydrated } from "@/components/ui";
+import { GoldHeading, PlumHead, useHydrated } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
 import { useRole } from "@/components/auth-gate";
 import { TeacherHome } from "@/components/teacher-home";
 import { StudentHome } from "@/components/student-home";
@@ -36,194 +37,120 @@ export default function Home() {
   if (role === "teacher") return <TeacherHome />;
   if (role === "student") return <StudentHome />;
 
+  type Tile = { href: string; icon: IconName; label: string; sub: string; badge?: number; tone?: "warn" | "alert" };
+  const groups: { title: string; tiles: Tile[] }[] = [
+    {
+      title: "المتابعة",
+      tiles: [
+        { href: "/director", icon: "pulse", label: "نبض الماهر", sub: "السباق والتسميع والحضور" },
+        { href: "/achievements", icon: "chart", label: "قوائم الإنجاز", sub: "المواظبات والمتقدمات" },
+        { href: "/dashboard", icon: "layers", label: "لوحة المتابعة", sub: "نبض الحلقات وتصدير" },
+        { href: "/absences", icon: "absent", label: "متابعة الغياب", sub: "مرة، مرتين، ٣ فأكثر", badge: absenceAlerts, tone: "alert" },
+        { href: "/followup", icon: "users", label: "متابعة المعلّمات", sub: "من أكملت ومن ينقصها", badge: teachersBehind, tone: "alert" },
+        { href: "/plans", icon: "clipboard", label: "تأكيد الخطط", sub: "من أكّدت ومن لها ملاحظة", badge: planIssues, tone: "warn" },
+      ],
+    },
+    {
+      title: "التحفيز",
+      tiles: [
+        { href: "/race", icon: "race", label: "سباق الحلقات", sub: "منافسة تلقائية" },
+        { href: "/honor", icon: "medal", label: "لوحة الشرف", sub: "المتميزات والإعلان" },
+        { href: "/membership", icon: "gem", label: "عضوية المتميزات", sub: "البطاقات والأرصدة" },
+      ],
+    },
+    {
+      title: "التواصل والمحتوى",
+      tiles: [
+        { href: "/announcements", icon: "megaphone", label: "الإشعارات", sub: "أرسلي للطالبات" },
+        { href: "/support", icon: "chat", label: "الدعم والاقتراحات", sub: "رسائل الطالبات", badge: newSupport, tone: "alert" },
+        { href: "/books", icon: "reading", label: "كتب القراءة", sub: "رفع الكتب" },
+        { href: "/tajweed", icon: "tajweed", label: "التجويد", sub: "دروس وأسئلة" },
+        { href: "/history", icon: "archive", label: "أرشيف السجلات", sub: "المحذوف والمعدّل" },
+      ],
+    },
+  ];
+  const ar = (n: number) => n.toLocaleString("ar-EG");
+
   return (
-    <main className="mx-auto max-w-2xl px-4 pb-28 pt-10">
-      {/* الترويسة — بأسلوب البوستر */}
-      <div className="mb-2 text-center">
+    <main className="mx-auto max-w-2xl px-4 pb-28">
+      {/* رأس برقوقي بزخرفة ذهبية — كما في رئيسية الطالبة */}
+      <PlumHead className="pb-32">
+        <p className="text-xs text-white/80">حيّاكِ الله</p>
+        <h1 className="font-kufi text-2xl font-bold">إدارة الماهر</h1>
+        <p className="mt-2 text-[12.5px] font-bold text-[#e6cf9a]">جمعية الماهر بالقرآن وعلومه</p>
+      </PlumHead>
+
+      {/* بطاقة القوس: الشعار وخلاصة الحلقات */}
+      <div className="relative mx-auto -mt-24 mb-5 w-[88%] max-w-sm rounded-b-3xl rounded-t-[140px] border border-gold/40 bg-white px-6 pb-4 pt-6 text-center shadow-lg">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/logo.png"
-          alt="جمعية الماهر بالقرآن وعلومه"
-          className="mx-auto mb-2 h-24 w-auto"
-        />
+        <img src="/logo.png" alt="جمعية الماهر بالقرآن وعلومه" className="mx-auto mb-1.5 h-16 w-auto" />
+        <span className="block text-xs font-bold text-gold">حلقات التحفيظ</span>
+        <span className="mt-1 block font-kufi text-lg font-bold text-plum-800">
+          {hydrated ? `${halaqas.length === 1 ? "حلقة واحدة" : halaqas.length === 2 ? "حلقتان" : `${ar(halaqas.length)} ${halaqas.length <= 10 ? "حلقات" : "حلقة"}`}، ${studentCountLabel(students.length)}` : "…"}
+        </span>
       </div>
 
-      <Ribbon className="my-6">حلقات التحفيظ</Ribbon>
-
-      {/* بطاقات الحلقات */}
-      <div className="grid gap-3">
+      {/* الحلقات */}
+      <GoldHeading>الحلقات</GoldHeading>
+      <div className="mb-5 grid gap-2.5">
         {halaqas.map((h) => {
           const count = students.filter((s) => s.halaqaId === h.id).length;
           return (
             <Link
               key={h.id}
               href={`/halaqa/${h.id}`}
-              className="name-box flex items-center justify-between rounded-xl px-5 py-4 transition active:scale-[0.99]"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-gold/30 bg-white px-4 py-3.5 transition active:scale-[0.99]"
             >
-              <span className="flex items-center gap-3">
-                <span className="text-2xl">🕌</span>
-                <span className="text-start">
-                  <span className="block font-kufi text-lg font-semibold text-white">
-                    {h.mosque}
-                  </span>
-                  {h.day && (
-                    <span className="block text-xs font-bold text-white/75">
-                      حلقات {h.day}
-                    </span>
-                  )}
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+                  <Icon name="mosque" size={22} />
+                </span>
+                <span className="min-w-0 text-start">
+                  <span className="block truncate font-kufi text-base font-bold text-plum-800">{h.mosque}</span>
+                  {h.day && <span className="block text-xs text-silver-600">حلقات {h.day}</span>}
                 </span>
               </span>
-              <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white">
-                {hydrated ? studentCountLabel(count) : "…"}
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-full bg-plum-50 px-3 py-1 text-xs font-bold text-plum-800">
+                  {hydrated ? studentCountLabel(count) : "…"}
+                </span>
+                <Icon name="chev" size={18} className="text-gold" />
               </span>
             </Link>
           );
         })}
       </div>
 
-      {/* أقسام إضافية (البقية في الشريط السفلي) */}
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <Link
-          href="/director"
-          className="col-span-2 flex items-center justify-between gap-3 rounded-2xl bg-plum-800 px-5 py-4 text-white shadow-md transition active:scale-[0.98]"
-        >
-          <span>
-            <span className="block font-kufi text-base font-bold">📈 نبض الماهر</span>
-            <span className="block text-[11px] text-white/80">نتائج السباق · كمية التسميع · الحضور · من تحتاج متابعة</span>
-          </span>
-          <span className="text-xl">‹</span>
-        </Link>
-        <Link
-          href="/achievements"
-          className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-plum-200 bg-plum-50 px-5 py-4 text-plum-800 shadow-sm transition active:scale-[0.98]"
-        >
-          <span>
-            <span className="block font-kufi text-base font-bold">📊 قوائم الإنجاز</span>
-            <span className="block text-[11px] text-plum-700">المواظبات · المتقدمات والمتأخرات عن الخطة · الأكثر حفظاً</span>
-          </span>
-          <span className="text-xl">‹</span>
-        </Link>
-        <Link
-          href="/dashboard"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">📊</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">
-            لوحة المتابعة
-          </span>
-          <span className="text-[11px] text-silver-600">نبض الحلقات + تصدير</span>
-        </Link>
-        <Link
-          href="/announcements"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">📢</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">الإشعارات</span>
-          <span className="text-[11px] text-silver-600">أرسلي للطالبات</span>
-        </Link>
-        <Link
-          href="/honor"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">🏅</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">لوحة الشرف</span>
-          <span className="text-[11px] text-silver-600">المتميزات والإعلان</span>
-        </Link>
-        <Link
-          href="/membership"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">💎</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">عضوية المتميزات</span>
-          <span className="text-[11px] text-silver-600">البطاقات والأرصدة</span>
-        </Link>
-        <Link
-          href="/books"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">📚</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">كتب القراءة</span>
-          <span className="text-[11px] text-silver-600">رفع PDF</span>
-        </Link>
-        <Link
-          href="/tajweed"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">📿</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">التجويد</span>
-          <span className="text-[11px] text-silver-600">دروس وأسئلة</span>
-        </Link>
-        <Link
-          href="/race"
-          className="card flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">🏆</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">سباق الحلقات</span>
-          <span className="text-[11px] text-silver-600">منافسة تلقائية</span>
-        </Link>
-        <Link
-          href="/plans"
-          className="card relative flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">📋</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">تأكيد الخطط</span>
-          <span className="text-[11px] text-silver-600">من أكّدت ومن لديها ملاحظة</span>
-          {planIssues > 0 && (
-            <span className="absolute end-3 top-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
-              {planIssues.toLocaleString("ar-EG")}
-            </span>
-          )}
-        </Link>
-        <Link
-          href="/absences"
-          className="card relative flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">🚫</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">متابعة الغياب</span>
-          <span className="text-[11px] text-silver-600">مرة، مرتين، ٣ فأكثر</span>
-          {absenceAlerts > 0 && (
-            <span className="absolute end-3 top-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-              {absenceAlerts.toLocaleString("ar-EG")}
-            </span>
-          )}
-        </Link>
-        <Link
-          href="/support"
-          className="card relative flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">🛟</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">
-            الدعم والاقتراحات
-          </span>
-          <span className="text-[11px] text-silver-600">رسائل الطالبات</span>
-          {newSupport > 0 && (
-            <span className="absolute end-3 top-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-              {newSupport.toLocaleString("ar-EG")}
-            </span>
-          )}
-        </Link>
-        <Link
-          href="/followup"
-          className="card relative flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">👩‍🏫</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">متابعة المعلّمات</span>
-          <span className="text-[11px] text-silver-600">من أكملت ومن ينقصها</span>
-          {teachersBehind > 0 && (
-            <span className="absolute end-3 top-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-              {teachersBehind.toLocaleString("ar-EG")}
-            </span>
-          )}
-        </Link>
-        <Link
-          href="/history"
-          className="card relative flex flex-col items-center gap-1.5 rounded-2xl py-4 transition active:scale-[0.97]"
-        >
-          <span className="text-2xl">🗂️</span>
-          <span className="font-kufi text-sm font-bold text-plum-800">أرشيف السجلات</span>
-          <span className="text-[11px] text-silver-600">المحذوف والمعدّل واسترجاعه</span>
-        </Link>
-      </div>
+      {/* الأقسام: مربعات متساوية بأيقونات مرسومة */}
+      {groups.map((g) => (
+        <section key={g.title} className="mb-5">
+          <GoldHeading>{g.title}</GoldHeading>
+          <div className="grid grid-cols-3 gap-2.5">
+            {g.tiles.map((x) => (
+              <Link
+                key={x.href}
+                href={x.href}
+                className="relative flex flex-col items-center justify-start rounded-2xl border border-gold/30 bg-white px-1 py-3 text-center transition active:scale-[0.98]"
+              >
+                {!!x.badge && (
+                  <span
+                    className={`absolute start-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white ${
+                      x.tone === "warn" ? "bg-gold" : "bg-red-600"
+                    }`}
+                  >
+                    {ar(x.badge)}
+                  </span>
+                )}
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-plum-800">
+                  <Icon name={x.icon} size={22} />
+                </span>
+                <span className="mt-1.5 block font-kufi text-sm font-bold text-plum-800">{x.label}</span>
+                <span className="mt-0.5 block min-h-4 text-[10.5px] leading-tight text-silver-600">{x.sub}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
 
       <button
         type="button"
@@ -231,14 +158,13 @@ export default function Home() {
           await supabase.auth.signOut();
           window.location.reload();
         }}
-        className="mx-auto mt-8 block text-sm font-bold text-plum-700 underline"
+        className="mx-auto mt-6 flex items-center gap-2 rounded-full border border-gold/30 bg-white px-5 py-2.5 font-kufi text-sm font-bold text-plum-700 transition active:scale-95"
       >
-        🔄 تبديل الحساب / تسجيل الخروج
+        <Icon name="logout" size={17} />
+        تبديل الحساب أو تسجيل الخروج
       </button>
 
-      <p className="mt-6 text-center text-xs text-silver-500">
-        📷 Maher.quran2
-      </p>
+      <p className="mt-6 text-center text-xs text-silver-500">Maher.quran2</p>
     </main>
   );
 }

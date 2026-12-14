@@ -17,7 +17,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "away", label: "لم تدخل منذ ٧ أيام" },
   { key: "never", label: "لم تدخل أبداً" },
   { key: "noListen", label: "لم تستخدم مسمّعي" },
-  { key: "listenWeek", label: "🎧 استمعت هذا الأسبوع" },
+  { key: "listenWeek", label: "استمعت هذا الأسبوع" },
 ];
 
 /** 📱 متابعة استخدام الطالبات — آخر دخول للتطبيق، وآخر استماع في مسمّعي وعدد أيامه،
@@ -76,7 +76,7 @@ function UsageInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="📱 متابعة الاستخدام" back="/director" />
+      <PageHeader title="متابعة الاستخدام" back="/director" />
 
       <select
         className="mb-3 w-full rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold text-plum-800"
@@ -84,19 +84,19 @@ function UsageInner() {
         onChange={(e) => setHalaqaId(e.target.value)}
         aria-label="الحلقة"
       >
-        <option value="">🌍 كل الحلقات</option>
+        <option value="">كل الحلقات</option>
         {state.halaqas.map((h) => (
           <option key={h.id} value={h.id}>
-            🕌 {halaqaTitle(h)}
+            {halaqaTitle(h)}
           </option>
         ))}
       </select>
 
       <div className="mb-3 grid grid-cols-3 gap-2">
         {[
-          { v: `${ar(seenWeek)} / ${ar(scope.length)}`, l: "👣 دخلن هذا الأسبوع" },
-          { v: ar(everListen), l: "🎧 استخدمن مسمّعي" },
-          { v: ar(listenWeek), l: "🎧 استمعن هذا الأسبوع" },
+          { v: `${ar(seenWeek)} / ${ar(scope.length)}`, l: "دخلن هذا الأسبوع" },
+          { v: ar(everListen), l: "استخدمن مسمّعي" },
+          { v: ar(listenWeek), l: "استمعن هذا الأسبوع" },
         ].map((k) => (
           <div key={k.l} className="card rounded-2xl px-2 py-3 text-center">
             <p className="text-lg font-bold text-plum-800">{k.v}</p>
@@ -149,16 +149,16 @@ function UsageInner() {
                     className="rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
                     title={s.phone ? "إرسال الرابط لرقمها" : "إرسال الرابط — اختاري جهة الاتصال"}
                   >
-                    💬 واتساب
+                    واتساب
                   </a>
                 </span>
               </div>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[11px] font-bold">
                 <span className={`rounded-lg bg-cream/70 px-2 py-1 ${s.lastSeen ? tone(seen) : "text-red-700"}`}>
-                  👣 {s.lastSeen ? `آخر دخول: ${timeAgo(s.lastSeen)}` : "لم تدخل أبداً"}
+                  {s.lastSeen ? `آخر دخول: ${timeAgo(s.lastSeen)}` : "لم تدخل أبداً"}
                 </span>
                 <span className={`rounded-lg bg-cream/70 px-2 py-1 ${s.lastListen ? tone(heard) : "text-silver-600"}`}>
-                  🎧 {s.lastListen ? `آخر استماع: ${timeAgo(s.lastListen)}` : "لم تستخدم مسمّعي"}
+                  {s.lastListen ? `آخر استماع: ${timeAgo(s.lastListen)}` : "لم تستخدم مسمّعي"}
                   {s.lastListen && <span className="block text-[10px] text-silver-600">استمعت في {daysLabel(s.listenDays ?? 0)}</span>}
                 </span>
               </div>

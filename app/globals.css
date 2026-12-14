@@ -18,6 +18,40 @@
   --color-gold: #a8894f;
   --color-ink: #453039;
 
+  /* ألوان الحالة (متقن · متوسط · يحتاج إعادة) بدرجات هادئة تنسجم مع البرقوقي والذهبي:
+     أخضر مريمي، وذهبي دافئ من عائلة ذهب التطبيق، وأحمر وردي غامق. تبقى دلالتها كما هي في كل البرنامج. */
+  --color-emerald-50: #f1f5ee;
+  --color-emerald-100: #e3ecdd;
+  --color-emerald-200: #cbdcc2;
+  --color-emerald-300: #a9c59c;
+  --color-emerald-400: #88ad7a;
+  --color-emerald-500: #6a9460;
+  --color-emerald-600: #527a48;
+  --color-emerald-700: #46693e;
+  --color-emerald-800: #3b5835;
+  --color-emerald-900: #30472b;
+  --color-amber-50: #faf4e6;
+  --color-amber-100: #f4e8cb;
+  --color-amber-200: #ead9b4;
+  --color-amber-300: #dcc288;
+  --color-amber-400: #c9a567;
+  --color-amber-500: #b8975a;
+  --color-amber-600: #a8894f;
+  --color-amber-700: #86692f;
+  --color-amber-800: #735a26;
+  --color-amber-900: #5f4a20;
+  --color-amber-950: #4a3918;
+  --color-red-50: #f9eeee;
+  --color-red-100: #f3dddd;
+  --color-red-200: #e8c3c4;
+  --color-red-300: #d9a0a2;
+  --color-red-400: #c67a7e;
+  --color-red-500: #b35a60;
+  --color-red-600: #a0474e;
+  --color-red-700: #8a3a42;
+  --color-red-800: #742f37;
+  --color-red-900: #5c252c;
+
   /* خطوط كلاسيكية نسخية واضحة في كل البرنامج */
   --font-body: var(--font-naskh), "Noto Naskh Arabic", "Geeza Pro", serif;
   --font-kufi: var(--font-amiri), var(--font-naskh), "Geeza Pro", serif;

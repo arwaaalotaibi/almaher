@@ -167,7 +167,7 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
     <div>
       {/* 🔓 المفتوحة للمعلّمات الآن — تلقائياً بالتاريخ */}
       <div className="card mb-4 rounded-2xl border-2 border-amber-200 p-3">
-        <p className="font-kufi text-sm font-bold text-plum-800">🔓 المفتوحة للمعلّمات الآن</p>
+        <p className="font-kufi text-sm font-bold text-plum-800">المفتوحة للمعلّمات الآن</p>
         <p className="mb-2 text-[11px] font-bold text-silver-600">
           تُفتح تلقائياً: الأولى يوم اللقاء ٤ · الثانية يوم اللقاء ٨ · الثالثة يوم آخر لقاء — دون اشتراط تسجيل اللقاءات
         </p>
@@ -180,7 +180,7 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
               <div key={h.id} className="flex items-center justify-between gap-2 rounded-lg bg-cream/70 px-2.5 py-1.5 text-[11px] font-bold">
                 <span className="truncate text-plum-800">{halaqaTitle(h)}</span>
                 <span className="shrink-0 text-end">
-                  <span className={ob ? "text-emerald-700" : "text-silver-600"}>{ob ? `🏆 ${ob.title.replace("لوحة الشرف ", "")}` : "🔒 لم تُفتح"}</span>
+                  <span className={ob ? "text-emerald-700" : "text-silver-600"}>{ob ? `${ob.title.replace("لوحة الشرف ", "")}` : "لم تُفتح"}</span>
                   {next && <span className="block text-[10px] text-silver-600">التالية تُفتح: {dayLabel(next.endDate)}</span>}
                 </span>
               </div>
@@ -190,7 +190,7 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
       </div>
 
       {/* اللوحة والحلقة */}
-      <p className="mb-1.5 text-xs font-bold text-plum-700">📋 عرض اختيارات:</p>
+      <p className="mb-1.5 text-xs font-bold text-plum-700">عرض اختيارات:</p>
       <div className="mb-3 flex gap-1 rounded-2xl bg-cream p-1">
         {Array.from({ length: maxBoards }, (_, i) => i + 1).map((k) => (
           <button
@@ -199,7 +199,7 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
             onClick={() => setBoardN(k)}
             className={`flex-1 rounded-xl py-2 text-xs font-bold ${n === k ? "bg-plum-600 text-white shadow" : "text-plum-700"}`}
           >
-            🏆 {ORD[k - 1] ?? ar(k)}
+            {ORD[k - 1] ?? ar(k)}
           </button>
         ))}
       </div>
@@ -213,16 +213,16 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
       </select>
       <div className="mb-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={print} disabled={!filled.length} className="rounded-xl bg-plum-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
-          🖨️ طباعة الأسماء
+          طباعة الأسماء
         </button>
         <button type="button" onClick={copy} disabled={!filled.length} className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
-          {copied ? "✓ نُسخت" : "📋 نسخ للواتساب"}
+          {copied ? "✓ نُسخت" : "نسخ للواتساب"}
         </button>
       </div>
 
       {/* 🏅 طباعة متميزات اللقاءات */}
       <div className="card mb-4 rounded-2xl p-3">
-        <p className="mb-2 font-kufi text-sm font-bold text-plum-800">🏅 طباعة متميزات اللقاءات</p>
+        <p className="mb-2 font-kufi text-sm font-bold text-plum-800">طباعة متميزات اللقاءات</p>
         <select
           className="mb-2 w-full rounded-xl border border-cream-dark bg-white px-3 py-2.5 text-sm font-bold"
           value={weekSel}
@@ -242,10 +242,10 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
         </p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={printWeek} disabled={!weekRows.length} className="rounded-xl bg-plum-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
-            🖨️ طباعة
+            طباعة
           </button>
           <button type="button" onClick={copyWeek} disabled={!weekRows.length} className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
-            {weekCopied ? "✓ نُسخت" : "📋 نسخ للواتساب"}
+            {weekCopied ? "✓ نُسخت" : "نسخ للواتساب"}
           </button>
         </div>
       </div>
@@ -255,7 +255,7 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
         const missing = tIn.filter((t) => !boardPicks.some((x) => x.teacherId === t.id));
         return (
           <div key={h.id} className="card mb-4 rounded-2xl p-4">
-            <h2 className="font-kufi text-base font-bold text-plum-800">🕌 {halaqaTitle(h)}</h2>
+            <h2 className="font-kufi text-base font-bold text-plum-800">{halaqaTitle(h)}</h2>
             {!b ? (
               <p className="mt-2 text-xs text-silver-600">لم تُحدَّد بداية الفصل لهذه الحلقة</p>
             ) : (
@@ -266,14 +266,14 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
                 {/* 🏆 اللوحة */}
                 <div className="mb-3 rounded-xl bg-amber-50 p-3">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <p className="font-kufi text-sm font-bold text-amber-900">🏆 {boardTitle}</p>
+                    <p className="font-kufi text-sm font-bold text-amber-900">{boardTitle}</p>
                     {boardPicks.length > 0 && (
                       <button
                         type="button"
                         onClick={() => onDesign(h.id, boardPicks.map((x) => x.studentId), boardTitle)}
                         className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-plum-700"
                       >
-                        🎨 إعلان
+                        إعلان
                       </button>
                     )}
                   </div>
@@ -281,18 +281,18 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
                     <div className="flex flex-wrap gap-1.5">
                       {boardPicks.map((x) => (
                         <span key={x.id} className="rounded-full bg-white px-3 py-1 text-xs font-bold text-plum-800">
-                          🏆 {nameOf(x.studentId)} <span className="text-[10px] text-silver-600">· {teacherOf(x.teacherId)}</span>
+                          {nameOf(x.studentId)} <span className="text-[10px] text-silver-600">· {teacherOf(x.teacherId)}</span>
                         </span>
                       ))}
                     </div>
                   ) : (
                     <p className="text-xs text-silver-600">لا اختيارات بعد</p>
                   )}
-                  {missing.length > 0 && <p className="mt-1.5 text-[11px] font-bold text-amber-800">⏳ لم تختر بعد: {missing.map((t) => t.name).join("، ")}</p>}
+                  {missing.length > 0 && <p className="mt-1.5 text-[11px] font-bold text-amber-800">لم تختر بعد: {missing.map((t) => t.name).join("، ")}</p>}
                 </div>
 
                 {/* 🏅 كل لقاءات الفصل — الأحدث أولاً */}
-                <p className="mb-1.5 font-kufi text-sm font-bold text-plum-800">🏅 متميزات اللقاءات</p>
+                <p className="mb-1.5 font-kufi text-sm font-bold text-plum-800">متميزات اللقاءات</p>
                 {weekDates.length ? (
                   <div className="grid gap-1.5">
                     {weekDates.map((dt) => {
@@ -309,11 +309,11 @@ export function HonorList({ onDesign }: { onDesign: (halaqaId: string, studentId
                               onClick={() => onDesign(h.id, picks.map((x) => x.studentId), "متميزات الأسبوع")}
                               className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-plum-700"
                             >
-                              🎨
+                              إعلان
                             </button>
                           </div>
                           <p className="mt-0.5 text-sm font-bold text-plum-800">{picks.map((x) => nameOf(x.studentId)).join(" · ")}</p>
-                          {miss.length > 0 && <p className="text-[10px] font-bold text-amber-700">⏳ لم تختر: {miss.map((t) => t.name).join("، ")}</p>}
+                          {miss.length > 0 && <p className="text-[10px] font-bold text-amber-700">لم تختر: {miss.map((t) => t.name).join("، ")}</p>}
                         </div>
                       );
                     })}

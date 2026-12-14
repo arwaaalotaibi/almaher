@@ -21,6 +21,40 @@ export function Ribbon({ children, className = "" }: { children: ReactNode; clas
   );
 }
 
+/* رأس برقوقي بزخرفة ذهبية — نفس رأس رئيسية الطالبة، لجهة الإدارة والمعلّمات */
+export function PlumHead({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={`relative -mx-4 overflow-hidden rounded-b-[30px] px-5 pt-9 text-white ${className}`}
+      style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}
+    >
+      <svg className="absolute inset-0 h-full w-full" aria-hidden="true">
+        <defs>
+          <pattern id="plum-head-pat" width="44" height="44" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#e6cf9a" strokeWidth="1" opacity=".22">
+              <rect x="10" y="10" width="24" height="24" />
+              <rect x="10" y="10" width="24" height="24" transform="rotate(45 22 22)" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#plum-head-pat)" />
+      </svg>
+      <div className="relative">{children}</div>
+    </div>
+  );
+}
+
+/* عنوان قسم: معيّن ذهبي وخط رفيع — كما في رئيسية الطالبة */
+export function GoldHeading({ children }: { children: ReactNode }) {
+  return (
+    <h2 className="mb-2 flex items-center gap-2 px-1 font-kufi text-[13px] font-bold text-plum-700">
+      <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+      {children}
+      <span className="h-px flex-1 bg-gold/35" />
+    </h2>
+  );
+}
+
 /* صندوق اسم بنفسجي مثل البوستر */
 export function NameBox({
   children,
@@ -44,18 +78,36 @@ export function NameBox({
 
 /* رأس الصفحات الداخلية مع زر رجوع اختياري */
 export function PageHeader({ title, back }: { title: string; back?: string }) {
+  // رمز ملوّن قديم في أول العنوان لا يُعرض (توحيد الشكل مع واجهة الطالبة)
+  const clean = title.replace(/^[^\p{L}\p{N}«(]+/u, "");
   return (
-    <header className="mb-5 flex items-center gap-3">
+    <header
+      className="relative mb-5 flex items-center gap-3 overflow-hidden rounded-3xl px-4 py-3.5 text-white"
+      style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}
+    >
+      <svg className="absolute inset-0 h-full w-full" aria-hidden="true">
+        <defs>
+          <pattern id="page-head-pat" width="44" height="44" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#e6cf9a" strokeWidth="1" opacity=".22">
+              <rect x="10" y="10" width="24" height="24" />
+              <rect x="10" y="10" width="24" height="24" transform="rotate(45 22 22)" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#page-head-pat)" />
+      </svg>
       {back && (
         <Link
           href={back}
-          className="card flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg text-plum-700"
+          className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-[#e6cf9a] transition active:scale-95"
           aria-label="رجوع"
         >
-          →
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
         </Link>
       )}
-      <h1 className="font-kufi text-2xl font-bold text-plum-800">{title}</h1>
+      <h1 className="relative min-w-0 font-kufi text-xl font-bold">{clean}</h1>
     </header>
   );
 }
@@ -182,17 +234,16 @@ export function FullSheet({
 
 export function Field({
   label,
-  icon,
   children,
 }: {
   label: string;
+  /** رمز قديم كان يُعرض قبل العنوان — لم يعد يُعرض (توحيد الشكل) */
   icon?: string;
   children: ReactNode;
 }) {
   return (
     <label className="mb-3 block">
       <span className="mb-1 block text-sm font-bold text-plum-700">
-        {icon ? `${icon} ` : ""}
         {label}
       </span>
       {children}

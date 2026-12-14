@@ -67,7 +67,7 @@ function FollowupInner() {
   /** 🔔 إرسال التذكير إشعاراً لجوال المعلّمة (ولمن تدخل الحلقة المشتركة) */
   const notify = async (f: TeacherFollowup) => {
     const targets = [f.teacher.id, ...sharersOf(f.teacher.id).map((t) => t.id)];
-    setPushed((p) => ({ ...p, [f.teacher.id]: "⏳ …" }));
+    setPushed((p) => ({ ...p, [f.teacher.id]: "…" }));
     let sent = 0;
     try {
       for (const id of targets) {
@@ -77,7 +77,7 @@ function FollowupInner() {
         if (error) throw error;
         sent += (data as { sent?: number } | null)?.sent ?? 0;
       }
-      setPushed((p) => ({ ...p, [f.teacher.id]: sent ? `✓ وصل (${ar(sent)})` : "🔕 لم تفعّل الإشعارات" }));
+      setPushed((p) => ({ ...p, [f.teacher.id]: sent ? `✓ وصل (${ar(sent)})` : "لم تفعّل الإشعارات" }));
     } catch {
       setPushed((p) => ({ ...p, [f.teacher.id]: "تعذّر الإرسال" }));
     }
@@ -114,16 +114,16 @@ function FollowupInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="👩‍🏫 متابعة المعلّمات" back="/" />
+      <PageHeader title="متابعة المعلّمات" back="/" />
 
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
         <div className="card rounded-2xl py-3">
           <p className="text-2xl font-bold text-emerald-700">{ar(done.length)}</p>
-          <p className="text-[11px] font-bold text-silver-600">✅ أكملن</p>
+          <p className="text-[11px] font-bold text-silver-600">أكملن</p>
         </div>
         <div className="card rounded-2xl py-3">
           <p className="text-2xl font-bold text-amber-700">{ar(behind.length)}</p>
-          <p className="text-[11px] font-bold text-silver-600">⚠️ عليهن نقص</p>
+          <p className="text-[11px] font-bold text-silver-600">عليهن نقص</p>
         </div>
         <div className="card rounded-2xl py-3">
           <p className="text-2xl font-bold text-red-700">{ar(totalMissing)}</p>
@@ -136,7 +136,7 @@ function FollowupInner() {
 
       {todays.length > 0 && (
         <section className="mb-5">
-          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">📍 لقاء اليوم</h2>
+          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">لقاء اليوم</h2>
           <div className="grid gap-1.5">
             {todays.map(({ f, h, t }) => (
               <div
@@ -166,7 +166,7 @@ function FollowupInner() {
 
       {behind.length > 0 && (
         <section className="mb-5">
-          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">⚠️ عليهن نقص</h2>
+          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">عليهن نقص</h2>
           <div className="grid gap-2.5">
             {behind.map((f) => {
               const seen = lastSeenLabel(seenOf(f.teacher.id));
@@ -189,7 +189,7 @@ function FollowupInner() {
                         </span>
                         {sharers.length > 0 && (
                           <span className="rounded-full bg-plum-50 px-2 py-0.5 text-plum-700">
-                            👭 مشتركة: {sharers.map((t) => t.name).join(" و")}
+                            مشتركة: {sharers.map((t) => t.name).join(" و")}
                           </span>
                         )}
                         {lastSeen && <span className={`rounded-full px-2 py-0.5 ${seen.cls}`}>{seen.text}</span>}
@@ -209,7 +209,7 @@ function FollowupInner() {
                         .filter((h) => h.missing.length)
                         .map((h) => (
                           <div key={h.halaqa.id} className="rounded-xl bg-cream px-3 py-2">
-                            <p className="mb-1 text-xs font-bold text-plum-700">🕌 {halaqaTitle(h.halaqa)}</p>
+                            <p className="mb-1 text-xs font-bold text-plum-700">{halaqaTitle(h.halaqa)}</p>
                             {h.missing.map((m) => (
                               <p key={m.n} className="text-sm text-ink">
                                 <span className="font-bold">لقاء {ar(m.n)}</span>
@@ -231,14 +231,14 @@ function FollowupInner() {
                       className="rounded-xl bg-amber-500 py-2 text-sm font-bold text-white"
                       title="إرسال التذكير إشعاراً لجوالها"
                     >
-                      {pushed[f.teacher.id] ?? "🔔 إشعار"}
+                      {pushed[f.teacher.id] ?? "إشعار"}
                     </button>
                     <button
                       type="button"
                       onClick={() => copy(f)}
                       className="rounded-xl bg-plum-600 py-2 text-sm font-bold text-white"
                     >
-                      {copied === f.teacher.id ? "تم النسخ ✓" : "📋 نسخ"}
+                      {copied === f.teacher.id ? "تم النسخ ✓" : "نسخ"}
                     </button>
                     <a
                       href={whatsappLink("", followupMessage(f, sharers.map((t) => t.name)))}
@@ -246,7 +246,7 @@ function FollowupInner() {
                       rel="noreferrer"
                       className="rounded-xl bg-emerald-500 py-2 text-center text-sm font-bold text-white"
                     >
-                      📲 واتساب
+                      واتساب
                     </a>
                   </div>
                 </div>
@@ -258,7 +258,7 @@ function FollowupInner() {
 
       {done.length > 0 && (
         <section>
-          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">✅ أكملن كل اللقاءات</h2>
+          <h2 className="mb-2 font-kufi text-lg font-bold text-plum-800">أكملن كل اللقاءات</h2>
           <div className="grid gap-1.5">
             {done.map((f) => {
               const seen = lastSeenLabel(seenOf(f.teacher.id));
@@ -272,7 +272,7 @@ function FollowupInner() {
                     {f.teacher.name}{" "}
                     <span className="text-xs font-normal text-silver-600">· {ar(f.students)} طالبة</span>
                     {sharers.length > 0 && (
-                      <span className="text-xs font-normal text-plum-700"> · 👭 {sharers.map((t) => t.name).join(" و")}</span>
+                      <span className="text-xs font-normal text-plum-700">، مشتركة مع {sharers.map((t) => t.name).join(" و")}</span>
                     )}
                   </span>
                   {lastSeen && (

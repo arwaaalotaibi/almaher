@@ -41,6 +41,7 @@ import { measureRange, unitOf, unitText, type PlanUnit } from "@/lib/units";
 import { requiredFaces } from "@/lib/points";
 import { ayahCount, SURAHS } from "@/lib/surahs";
 import { PrimaryBtn, inputCls } from "./ui";
+import { Icon } from "./icons";
 import { supabase } from "@/lib/supabase";
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
@@ -394,11 +395,11 @@ export function QuickSession({
         const sent = d.sent ?? 0;
         const dead = (d.removed ?? 0) + (d.failed ?? 0);
         let msg: string;
-        if (error) msg = "⚠️ تعذّر الاتصال بخدمة الإشعارات — سُجّل اللقاء دون إشعار";
+        if (error) msg = "تعذّر الاتصال بخدمة الإشعارات — سُجّل اللقاء دون إشعار";
         else if (sent > 0)
-          msg = `🔔 وصل الإشعار إلى ${ar(sent)} جهاز` + (dead ? ` · ⚠️ ${ar(dead)} اشتراك قديم أُلغي (يُجدَّد عند فتح التطبيق)` : "");
-        else if (dead) msg = `⚠️ لم يصل الإشعار: ${ar(dead)} اشتراك قديم أُلغي — يُجدَّد تلقائياً عند فتح الطالبة التطبيق`;
-        else msg = "🔕 لا أجهزة مفعّلة الإشعارات لهؤلاء";
+          msg = `وصل الإشعار إلى ${ar(sent)} جهاز` + (dead ? `، و${ar(dead)} اشتراك قديم أُلغي (يُجدَّد عند فتح التطبيق)` : "");
+        else if (dead) msg = `لم يصل الإشعار: ${ar(dead)} اشتراك قديم أُلغي — يُجدَّد تلقائياً عند فتح الطالبة التطبيق`;
+        else msg = "لا أجهزة مفعّلة الإشعارات لهؤلاء";
         setNotified(msg);
         setTimeout(() => setNotified(null), 6000);
       })
@@ -426,7 +427,7 @@ export function QuickSession({
         className="flex w-full items-center justify-between"
       >
         <span className="font-kufi text-base font-bold text-plum-800">
-          📋 تسجيل تسميع اللقاء
+          تسجيل تسميع اللقاء
         </span>
         <span className="text-plum-600">{open ? "▴" : "▾"}</span>
       </button>
@@ -479,7 +480,7 @@ export function QuickSession({
             <span className="font-bold text-plum-700">الترتيب:</span>
             {[
               { v: false, l: "كما في القائمة" },
-              { v: true, l: "🔤 أبجدي" },
+              { v: true, l: "أبجدي" },
             ].map((o) => (
               <button
                 key={String(o.v)}
@@ -499,7 +500,7 @@ export function QuickSession({
             const done = all.filter((x) => !!info[x.id]?.existing).length;
             const opts: { k: typeof filter; l: string; n: number }[] = [
               { k: "all", l: "الكل", n: all.length },
-              { k: "pending", l: "⏳ لم يُسجَّل", n: all.length - done },
+              { k: "pending", l: "لم يُسجَّل", n: all.length - done },
               { k: "done", l: "✓ مسجّل", n: done },
             ];
             return (
@@ -530,7 +531,7 @@ export function QuickSession({
             }`}
           >
             <span>
-              {notify ? "🔔 إشعار للطالبة عند الاعتماد" : "🔕 بلا إشعار عند الاعتماد"}
+              {notify ? "إشعار للطالبة عند الاعتماد: مفعّل" : "بلا إشعار عند الاعتماد"}
               <span className="block text-[10px] font-normal">
                 الحاضرة: تشجيع بما سمّعته · الغائبة: رسالة لطيفة تتدرّج مع تكرار الغياب
               </span>
@@ -547,13 +548,13 @@ export function QuickSession({
           )}
           {simple ? (
             <p className="mb-2 rounded-xl bg-cream px-3 py-2 text-xs font-bold leading-relaxed text-plum-800">
-              ✅ الكل «حاضرة» بوردها كاملاً — اضغطي «حاضرة ✓» لمن غابت، و«− / +» لمن سمّعت أقل أو أكثر،
-              ثم «💾 حفظ الجميع» في الأسفل.
+              الكل «حاضرة» بوردها كاملاً — اضغطي «حاضرة ✓» لمن غابت، و«− / +» لمن سمّعت أقل أو أكثر،
+              ثم «حفظ الجميع» في الأسفل.
             </p>
           ) : (
           <p className="mb-2 text-[11px] text-silver-600">
             الكل «حاضرة» وسمّعت وردها كاملاً افتراضياً — عدّلي الغائبات، ومن سمّعت
-            أكثر أو أقل استخدمي «− / +» لتغيير الأوجه أو ✏️ لتحديد آية النهاية بدقة،
+            أكثر أو أقل استخدمي «− / +» لتغيير الأوجه أو زر القلم لتحديد آية النهاية بدقة،
             ثم «اعتماد» لكل طالبة على حدة، أو زر الحفظ في الأسفل للجميع دفعة واحدة.
             من لها سجلّ لهذا اللقاء تظهر عليها «مسجّل ✓» ويُحدَّث.
           </p>
@@ -561,7 +562,7 @@ export function QuickSession({
 
           {simple && lockedAll.length > 0 && firstGap && (
             <div className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-bold text-amber-900">
-              🔒 {ar(lockedAll.length)} طالبة لم يُسجَّل لها لقاء سابق بعد، فلا تظهر هنا:
+              {ar(lockedAll.length)} طالبة لم يُسجَّل لها لقاء سابق بعد، فلا تظهر هنا:
               <span className="block text-xs font-normal">{lockedAll.map((s) => s.name).join("، ")}</span>
               <button
                 type="button"
@@ -569,9 +570,9 @@ export function QuickSession({
                   setDate(firstGap.date);
                   setRows({});
                 }}
-                className="mt-2 block w-full rounded-lg bg-amber-500 py-2 text-center text-sm font-bold text-white"
+                className="mt-2 block w-full rounded-lg bg-plum-600 py-2 text-center text-sm font-bold text-white"
               >
-                افتحي لقاء {ar(firstGap.n)} وسجّليه أولاً ←
+                افتحي لقاء {ar(firstGap.n)} وسجّليه أولاً
               </button>
             </div>
           )}
@@ -586,7 +587,7 @@ export function QuickSession({
                   done ? "bg-emerald-50 text-emerald-800" : "bg-plum-50 text-plum-800"
                 }`}
               >
-                {done ? "✅" : "🧮"} تم تسجيل {ar(recorded)} من {ar(all.length)} طالبة
+                تم تسجيل {ar(recorded)} من {ar(all.length)} طالبة
                 {!done && ` — بقي ${ar(all.length - recorded)}`}
               </p>
             );
@@ -595,14 +596,14 @@ export function QuickSession({
           <div className="grid gap-2">
             {visible.every((g) => g.list.length === 0) && (
               <p className="rounded-xl bg-cream/60 px-3 py-3 text-center text-xs font-bold text-silver-600">
-                {filter === "pending" ? "الجميع مسجّلات لهذا اللقاء ✅" : filter === "done" ? "لم يُسجَّل أحد بعد لهذا اللقاء" : "لا طالبات"}
+                {filter === "pending" ? "الجميع مسجّلات لهذا اللقاء" : filter === "done" ? "لم يُسجَّل أحد بعد لهذا اللقاء" : "لا طالبات"}
               </p>
             )}
             {visible.map((g) => (
               <div key={g.key}>
                 {groupKey === "all" && g.list.length > 0 && (
                   <p className="mb-1 mt-2 text-sm font-bold text-plum-700">
-                    👩‍🏫 {g.title}
+                    {g.title}
                     <span className="ms-1.5 font-normal text-silver-600">
                       ({ar(g.list.filter((s) => !!info[s.id]?.existing).length)} من {ar(g.list.length)})
                     </span>
@@ -646,11 +647,11 @@ export function QuickSession({
                                     }`}
                                   >
                                     <span className="font-bold">
-                                      {p.icon} {p.label}
+                                      {p.label}
                                       {has && (
                                         <span className={`ms-1 font-normal ${on ? "text-white/85" : ""}`}>
                                           ({u === "face" ? facesText(n) : unitText(n, u)})
-                                          {edited && " ✏️"}
+                                          {edited && "، معدّل"}
                                         </span>
                                       )}
                                     </span>
@@ -681,10 +682,10 @@ export function QuickSession({
                                       <button
                                         type="button"
                                         onClick={() => setEditing(isEditing ? null : ek)}
-                                        className={`w-9 rounded-lg text-base ${isEditing ? "bg-plum-600 text-white" : "bg-cream text-plum-700"}`}
+                                        className={`flex w-9 items-center justify-center rounded-lg text-base ${isEditing ? "bg-plum-600 text-white" : "bg-cream text-plum-700"}`}
                                         aria-label="تعديل آية النهاية"
                                       >
-                                        ✏️
+                                        <Icon name="notes" size={16} />
                                       </button>
                                     </>
                                   )}
@@ -703,7 +704,7 @@ export function QuickSession({
                                   <div className="mt-1 grid grid-cols-[1fr_auto_auto] items-center gap-1.5 rounded-lg bg-cream/60 px-2 py-1.5 text-sm">
                                     {startEditable ? (
                                       <>
-                                        <span className="font-bold text-plum-700">🔄 تبدأ الدورة من:</span>
+                                        <span className="font-bold text-plum-700">تبدأ الدورة من:</span>
                                         <select
                                           className={`${inputCls} py-1 text-sm`}
                                           value={surahName(startSurah)}
@@ -835,13 +836,13 @@ export function QuickSession({
                           <button
                             type="button"
                             onClick={() => setNoteOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}
-                            className={`rounded-full px-2 py-1 text-sm font-bold ${
+                            className={`flex items-center justify-center rounded-full px-2.5 py-1.5 text-sm font-bold ${
                               (st.note ?? i.existing?.note) ? "bg-amber-100 text-amber-900" : "bg-cream text-plum-700"
                             }`}
                             title="ملاحظة على هذا اللقاء"
                             aria-label="ملاحظة"
                           >
-                            📝
+                            <Icon name="chat" size={16} />
                           </button>
                           <button
                             type="button"
@@ -863,12 +864,12 @@ export function QuickSession({
                             }
                           >
                             {i.gap != null
-                              ? "🔒 اعتماد"
+                              ? "مقفل"
                               : rows[s.id]
-                                ? "💾 اعتماد*"
+                                ? "اعتماد*"
                                 : justSaved[s.id] || i.existing
                                   ? "✓ تم الاعتماد"
-                                  : "💾 اعتماد"}
+                                  : "اعتماد"}
                           </button>
                         </span>
                       </div>
@@ -888,14 +889,14 @@ export function QuickSession({
                       {(noteOpen[s.id] ?? !!i.existing?.note) && (
                         <textarea
                           className={`${inputCls} mt-1.5 min-h-14 text-sm`}
-                          placeholder="📝 ملاحظة على هذا اللقاء (مثال: سمّعت بداية المقطع من آية أخرى، تحتاج مراجعة، …)"
+                          placeholder="ملاحظة على هذا اللقاء (مثال: سمّعت بداية المقطع من آية أخرى، تحتاج مراجعة، …)"
                           value={st.note ?? i.existing?.note ?? ""}
                           onChange={(e) => setRow(s.id, { note: e.target.value }, st)}
                         />
                       )}
                       {i.gap != null && (
                         <div className="mt-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">
-                          🔒 لم يُسجَّل «لقاء {ar(i.gap)}» لهذه الطالبة بعد — سجّليه أولاً (حضوراً أو غياباً)
+                          لم يُسجَّل «لقاء {ar(i.gap)}» لهذه الطالبة بعد — سجّليه أولاً (حضوراً أو غياباً)
                           {i.gapDate && (
                             <button
                               type="button"
@@ -914,7 +915,7 @@ export function QuickSession({
                         <div className="mt-1.5 grid gap-1.5">
                           {PARTS.some((p) => !partOn(s.plan, RECITE_TO_PLAN[p.key])) && (
                             <p className="text-xs font-bold text-silver-600">
-                              🚫 لا يوجد هذا الفصل:{" "}
+                              لا يوجد هذا الفصل:{" "}
                               {PARTS.filter((p) => !partOn(s.plan, RECITE_TO_PLAN[p.key]))
                                 .map((p) => p.label)
                                 .join(" · ")}
@@ -931,7 +932,7 @@ export function QuickSession({
                             st.cycle ? (
                               <div className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs font-bold text-amber-900">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
-                                  <span>🔄 دورة مراجعة جديدة {st.cycle === "now" ? "— تبدأ في هذا اللقاء" : "— تبدأ من اللقاء التالي"}</span>
+                                  <span>دورة مراجعة جديدة {st.cycle === "now" ? "— تبدأ في هذا اللقاء" : "— تبدأ من اللقاء التالي"}</span>
                                   <span className="flex gap-1">
                                     <button
                                       type="button"
@@ -959,7 +960,7 @@ export function QuickSession({
                                 className="justify-self-start rounded-full bg-cream px-3 py-1 text-[11px] font-bold text-plum-700"
                                 title="أنهت الطالبة دورة المراجعة؟ ابدئي لها من البداية"
                               >
-                                🔄 دورة مراجعة جديدة
+                                + دورة مراجعة جديدة
                               </button>
                             )
                           )}
@@ -981,7 +982,7 @@ export function QuickSession({
             if (!pool.length) return null;
             return (
               <div className="mt-3 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3">
-                <p className="font-kufi text-sm font-bold text-amber-900">🏅 متميزة اللقاء {sessionNo ? ar(sessionNo) : ""}</p>
+                <p className="font-kufi text-sm font-bold text-amber-900">متميزة اللقاء {sessionNo ? ar(sessionNo) : ""}</p>
                 <p className="mb-2 text-[11px] font-bold text-amber-800/80">
                   {pick ? "✓ محفوظة — اضغطي اسماً آخر للتغيير، أو اسمها لإلغائها" : "اختاري طالبة واحدة تميّزت في هذا اللقاء"}
                 </p>
@@ -999,7 +1000,7 @@ export function QuickSession({
                           on ? "bg-amber-500 text-white shadow" : "bg-white text-plum-800 ring-1 ring-amber-200"
                         }`}
                       >
-                        {on ? "🏅 " : ""}
+                        {on ? "✓ " : ""}
                         {s.name.split(" ").slice(0, 2).join(" ")}
                       </button>
                     );
@@ -1017,7 +1018,7 @@ export function QuickSession({
             </PrimaryBtn>
             {visible.some((g) => g.list.some((s) => info[s.id]?.gap != null)) && (
               <p className="mt-1.5 text-center text-xs font-bold text-amber-800">
-                🔒 لا يُحفظ من لم يُسجَّل لها لقاء سابق — سجّلي اللقاء السابق لها أولاً
+                لا يُحفظ من لم يُسجَّل لها لقاء سابق — سجّلي اللقاء السابق لها أولاً
               </p>
             )}
             <p className="mt-1.5 text-center text-[10px] text-silver-600">

@@ -76,7 +76,7 @@ function TeachersInner() {
       <PageHeader title="المعلّمات" back="/" />
       {!teacherCodesReady && (
         <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900">
-          ⚠️ حسابات المعلّمات غير مفعّلة بعد في قاعدة البيانات — شغّلي ملف
+          حسابات المعلّمات غير مفعّلة بعد في قاعدة البيانات — شغّلي ملف
           <span className="mx-1 font-mono" dir="ltr">schema-v12-teacher-accounts.sql</span>
           في محرر SQL ثم أعيدي فتح هذه الصفحة لتظهر الرموز.
         </p>
@@ -84,7 +84,6 @@ function TeachersInner() {
 
       {teachers.length === 0 ? (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">👩‍🏫</p>
           <p className="mt-2 font-kufi font-bold text-plum-800">
             أضيفي المعلّمات وحلقاتهنّ
           </p>
@@ -102,7 +101,7 @@ function TeachersInner() {
                 <Link href={`/teacher/${t.id}`} className="block transition active:scale-[0.99]">
                   <div className="flex items-center justify-between">
                     <span className="font-kufi text-lg font-bold text-plum-800">
-                      👩‍🏫 المعلّمة {t.name}
+                      المعلّمة {t.name}
                     </span>
                     <span className="rounded-full bg-plum-100 px-3 py-1 text-xs font-bold text-plum-700">
                       {studentCountLabel(count)}
@@ -115,7 +114,7 @@ function TeachersInner() {
                           key={h.id}
                           className="rounded-lg bg-cream px-2 py-0.5 text-[11px] font-bold text-silver-600"
                         >
-                          🕌 {halaqaTitle(h)}
+                          {halaqaTitle(h)}
                         </span>
                       ))}
                     </p>
@@ -125,7 +124,7 @@ function TeachersInner() {
                 {/* 🔑 حساب المعلّمة: رمزها ورابط دخولها */}
                 {teacherCodesReady && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-cream/60 px-3 py-2">
-                  <span className="text-[11px] font-bold text-silver-600">🔑 رمز الدخول</span>
+                  <span className="text-[11px] font-bold text-silver-600">رمز الدخول</span>
                   <span className="font-mono text-base font-bold tracking-[0.2em] text-plum-800">{t.code || "…"}</span>
                   <span className="flex-1" />
                   <button
@@ -143,7 +142,7 @@ function TeachersInner() {
                     className="rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-white"
                     title="إرسال عبر واتساب"
                   >
-                    📲
+                    واتساب
                   </a>
                   <button
                     type="button"
@@ -154,7 +153,7 @@ function TeachersInner() {
                     className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-plum-700 ring-1 ring-cream-dark"
                     title="توليد رمز جديد"
                   >
-                    🔄
+                    رمز جديد
                   </button>
                   {t.code && (
                     <p className="w-full truncate text-[10px] text-silver-500" dir="ltr">
@@ -176,7 +175,7 @@ function TeachersInner() {
       </div>
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="إضافة معلّمة">
-        <Field label="اسم المعلّمة" icon="👩‍🏫">
+        <Field label="اسم المعلّمة" icon="">
           <input
             className={inputCls}
             value={name}
@@ -184,7 +183,7 @@ function TeachersInner() {
             autoFocus
           />
         </Field>
-        <Field label="حلقاتها" icon="🕌">
+        <Field label="حلقاتها" icon="">
           <div className="grid gap-2">
             {halaqas.map((h) => (
               <label

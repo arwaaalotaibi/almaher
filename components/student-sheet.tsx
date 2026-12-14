@@ -189,11 +189,11 @@ export function StudentSheet({
     <Sheet open onClose={onClose} title="بيانات الطالبة">
       {readOnly && (
         <p className="mb-3 rounded-xl bg-cream px-3 py-2 text-center text-[11px] font-bold text-silver-600">
-          👀 للاطّلاع — تعديل البيانات والخطة من حساب الإدارة
+          للاطّلاع — تعديل البيانات والخطة من حساب الإدارة
         </p>
       )}
       <fieldset disabled={readOnly} className="contents">
-      <Field label="اسم الطالبة" icon="🌸">
+      <Field label="اسم الطالبة" icon="">
         <input
           className={inputCls}
           value={name}
@@ -204,7 +204,7 @@ export function StudentSheet({
       {student.code && (
         <div className="mb-3 flex items-center justify-between rounded-2xl bg-plum-50 px-4 py-3">
           <div>
-            <p className="text-xs font-bold text-plum-700">🔑 رمز دخول الطالبة</p>
+            <p className="text-xs font-bold text-plum-700">رمز دخول الطالبة</p>
             <p
               className="font-kufi text-2xl font-bold tracking-[0.2em] text-plum-800"
               dir="ltr"
@@ -219,7 +219,7 @@ export function StudentSheet({
               rel="noreferrer"
               className="rounded-xl bg-emerald-500 px-4 py-2 text-center text-sm font-bold text-white"
             >
-              📲 واتساب
+              واتساب
             </a>
             <button
               type="button"
@@ -247,12 +247,12 @@ export function StudentSheet({
           msgOpen ? "bg-cream text-plum-700" : "bg-plum-600 text-white"
         }`}
       >
-        ✉️ {msgOpen ? "إغلاق الرسالة" : `رسالة خاصة إلى ${student.name}`}
+        {msgOpen ? "إغلاق الرسالة" : `رسالة خاصة إلى ${student.name}`}
       </button>
       {msgOpen && (
         <div className="mb-4 rounded-2xl border-2 border-plum-200 bg-plum-50 p-3">
           <p className="mb-1.5 text-xs font-bold text-plum-700">
-            ✉️ رسالة خاصة إلى {student.name} — تصلها إشعاراً وتبقى في صندوق الدعم عندها
+            رسالة خاصة إلى {student.name} — تصلها إشعاراً وتبقى في صندوق الدعم عندها
           </p>
           <textarea
             className={`${inputCls} min-h-20`}
@@ -283,7 +283,7 @@ export function StudentSheet({
               }}
               className="rounded-xl bg-plum-600 py-2 text-xs font-bold text-white"
             >
-              📨 إرسال
+              إرسال
             </button>
           </div>
         </div>
@@ -293,7 +293,7 @@ export function StudentSheet({
           وصلت الرسالة إلى صندوق الطالبة ✓
         </p>
       )}
-      <Field label="جوال الطالبة / وليّة الأمر (اختياري — للواتساب)" icon="📱">
+      <Field label="جوال الطالبة / وليّة الأمر (اختياري — للواتساب)" icon="">
         <input
           className={inputCls}
           dir="ltr"
@@ -305,7 +305,7 @@ export function StudentSheet({
       </Field>
 
       <div className="mb-1 grid grid-cols-2 gap-3">
-        <Field label="المعلّمة" icon="👩‍🏫">
+        <Field label="المعلّمة" icon="">
           <select
             className={inputCls}
             value={teacherId}
@@ -319,7 +319,7 @@ export function StudentSheet({
             ))}
           </select>
         </Field>
-        <Field label="الحلقة" icon="🕌">
+        <Field label="الحلقة" icon="">
           <select
             className={inputCls}
             value={halaqaId}
@@ -336,7 +336,7 @@ export function StudentSheet({
 
       {/* اتجاه الحفظ والمراجعة — كلٌّ على حدة (كثيرات يحفظن صاعداً ويراجعن من الناس) */}
       <DirectionPicker
-        label="🧭 اتجاه الحفظ"
+        label="اتجاه الحفظ"
         value={plan.direction ?? "asc"}
         onChange={(dir) => {
           const desc = dir === "desc";
@@ -360,7 +360,7 @@ export function StudentSheet({
         }}
       />
       <DirectionPicker
-        label="🔁 اتجاه المراجعة"
+        label="اتجاه المراجعة"
         value={plan.murDirection ?? plan.direction ?? "asc"}
         onChange={(dir) =>
           setPlan({
@@ -377,7 +377,7 @@ export function StudentSheet({
 
       {/* بداية الحفظ */}
       <div className="mb-1 grid grid-cols-2 gap-3">
-        <Field label="بداية الحفظ — السورة" icon="📖">
+        <Field label="بداية الحفظ — السورة" icon="">
           <select
             className={inputCls}
             value={plan.startSurah ?? ""}
@@ -397,7 +397,7 @@ export function StudentSheet({
             ))}
           </select>
         </Field>
-        <Field label="رقم الآية" icon="🔢">
+        <Field label="رقم الآية" icon="">
           <select
             className={inputCls}
             value={plan.startAyah ?? 1}
@@ -420,7 +420,7 @@ export function StudentSheet({
 
       {/* بداية المراجعة */}
       <div className="mb-1 grid grid-cols-2 gap-3">
-        <Field label="بداية المراجعة — السورة" icon="🔁">
+        <Field label="بداية المراجعة — السورة" icon="">
           <select
             className={inputCls}
             value={plan.murStartSurah ?? ""}
@@ -440,7 +440,7 @@ export function StudentSheet({
             ))}
           </select>
         </Field>
-        <Field label="رقم الآية" icon="🔢">
+        <Field label="رقم الآية" icon="">
           <select
             className={inputCls}
             value={plan.murStartAyah ?? 1}
@@ -464,7 +464,7 @@ export function StudentSheet({
       {/* خطة الفصل بالأوجه */}
       <div className="mb-3 rounded-2xl border border-cream-dark p-3">
         <p className="mb-1 font-kufi text-sm font-bold text-plum-800">
-          📋 مقدار كل لقاء
+          مقدار كل لقاء
         </p>
         <p className="mb-2 text-[11px] text-silver-600">
           كمية كل لقاء بوحدتها — يحسب النظام مقطعها عبر المصحف، والتثبيت تلقائياً (= حفظ{" "}
@@ -510,7 +510,7 @@ export function StudentSheet({
 
         {/* 🚫 إلغاء قسم عن الطالبة هذا الفصل */}
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-bold text-plum-700">🚫 إلغاء قسم هذا الفصل</span>
+          <span className="mb-1 block text-xs font-bold text-plum-700">إلغاء قسم هذا الفصل</span>
           <div className="grid grid-cols-3 gap-2">
             {PLAN_PARTS.map((p) => {
               const off = !partOn(plan, p.key);
@@ -546,7 +546,7 @@ export function StudentSheet({
         {/* 📌 مدى التثبيت: حفظ آخر لقاء (الافتراضي) أو لقاءين أو ثلاثة */}
         {partOn(plan, "tathbit") && (
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-bold text-plum-700">📌 التثبيت = حفظ</span>
+          <span className="mb-1 block text-xs font-bold text-plum-700">التثبيت = حفظ</span>
           <div className="grid grid-cols-3 gap-2">
             {TATHBIT_SPANS.map((t) => {
               const on = tathbitSpan(plan) === t.key;
@@ -576,14 +576,14 @@ export function StudentSheet({
         {/* 🗂️ تعديلات الخطة هذا الفصل */}
         {(plan.history?.length ?? 0) > 0 && termRows && (
           <div className="mt-3 rounded-xl bg-cream/60 p-2.5">
-            <p className="mb-1 text-xs font-bold text-plum-700">🗂️ تعديلات الخطة هذا الفصل</p>
+            <p className="mb-1 text-xs font-bold text-plum-700">تعديلات الخطة هذا الفصل</p>
             {(() => {
               const nOf = (d: string) => termRows.find((r) => dateKey(r.date) >= d)?.n ?? termRows.length + 1;
               const vs = [...(plan.history ?? [])].sort((a, b) => a.until.localeCompare(b.until));
               const line = (v: Partial<Pick<CoursePlan, "hifz" | "murajaah" | "hifzUnit" | "murUnit" | "off">>) =>
                 [
-                  partOn(v, "hifz") ? `📖 ${amountLabel(v.hifz || 0, unitOf(v.hifzUnit))}` : "📖 —",
-                  partOn(v, "murajaah") ? `🔁 ${amountLabel(v.murajaah || 0, unitOf(v.murUnit))}` : "🔁 —",
+                  partOn(v, "hifz") ? `حفظ ${amountLabel(v.hifz || 0, unitOf(v.hifzUnit))}` : "حفظ —",
+                  partOn(v, "murajaah") ? `مراجعة ${amountLabel(v.murajaah || 0, unitOf(v.murUnit))}` : "مراجعة —",
                 ].join(" · ");
               let from = 1;
               const out = vs.map((v) => {
@@ -614,14 +614,14 @@ export function StudentSheet({
         <div className="mb-3 rounded-2xl border border-cream-dark p-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="font-kufi text-sm font-bold text-plum-800">
-              📅 جدول الحفظ ({ar(schedule.length)} لقاء)
+              جدول الحفظ ({ar(schedule.length)} لقاء)
             </p>
             <button
               type="button"
               onClick={printSchedule}
               className="rounded-full bg-plum-600 px-3 py-1 text-xs font-bold text-white"
             >
-              🖨️ طباعة
+              طباعة
             </button>
           </div>
           <div className="grid gap-1.5">
@@ -666,7 +666,7 @@ export function StudentSheet({
                   </div>
                   {(partOn(plan, "hifz") || tasmiLabel) && (
                   <p className="mt-0.5 font-kufi text-sm font-bold text-plum-800">
-                    📖{" "}
+                    حفظ:{" "}
                     {att && tasmiLabel
                       ? `سُمّع: ${tasmiLabel}`
                       : hifzPlan || (s.hifzQty ? amountLabel(s.hifzQty, s.hifzUnit) : "—")}{" "}
@@ -675,7 +675,7 @@ export function StudentSheet({
                   )}
                   {(s.tathbit > 0 || thLabel || tathbitPlan) && (
                     <p className="text-[11px] text-silver-600">
-                      📌 تثبيت:{" "}
+                      تثبيت:{" "}
                       {att && thLabel
                         ? `سُمّع: ${thLabel}`
                         : tathbitPlan ||
@@ -685,7 +685,7 @@ export function StudentSheet({
                   )}
                   {(partOn(plan, "murajaah") || murLabel) && (
                   <p className="text-[11px] text-silver-600">
-                    🔁 مراجعة:{" "}
+                    مراجعة:{" "}
                     {att && murLabel
                       ? `سُمّع: ${murLabel}`
                       : murPlan ||
@@ -693,7 +693,7 @@ export function StudentSheet({
                     <VerdictChip v={vM} voice="admin" />
                   </p>
                   )}
-                  {log?.note && <p className="mt-1 text-[11px] text-amber-800">📝 {log.note}</p>}
+                  {log?.note && <p className="mt-1 text-[11px] text-amber-800">{log.note}</p>}
                 </div>
               );
             })}
@@ -711,7 +711,7 @@ export function StudentSheet({
       {/* ملخّص تقدّم الطالبة */}
       <div className="mb-3 rounded-2xl border border-cream-dark p-3">
         <p className="mb-2 font-kufi text-sm font-bold text-plum-800">
-          🧭 تقدّم الطالبة
+          تقدّم الطالبة
         </p>
         <ProgressSummary student={student} halaqa={halaqa} />
       </div>
@@ -719,7 +719,7 @@ export function StudentSheet({
       {/* سجلّ تسميع الطالبة — الإدارة/المعلّمة تقدر تُدخل أيضاً */}
       <ReciteLogger student={student} halaqa={halaqa} voice="admin" />
 
-      <Field label="ملاحظات" icon="📝">
+      <Field label="ملاحظات" icon="">
         <textarea
           className={`${inputCls} min-h-16`}
           value={note}
@@ -736,7 +736,7 @@ export function StudentSheet({
         }`}
       >
         {student.agreedAt
-          ? `✅ أقرّت باللائحة — ${new Date(student.agreedAt).toLocaleDateString(
+          ? `أقرّت باللائحة — ${new Date(student.agreedAt).toLocaleDateString(
               "ar-u-ca-gregory-nu-arab",
               { day: "numeric", month: "long", year: "numeric" }
             )}`
@@ -751,7 +751,7 @@ export function StudentSheet({
 
       {!readOnly && fromN !== null && termRows ? (
         <div className="mb-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
-          <p className="font-kufi text-sm font-bold text-amber-900">🗂️ من أي لقاء يبدأ تعديل الخطة؟</p>
+          <p className="font-kufi text-sm font-bold text-amber-900">من أي لقاء يبدأ تعديل الخطة؟</p>
           <p className="mb-2 text-[11px] font-bold text-amber-800">
             اللقاءات قبله تبقى على خطتها السابقة (مقاطعها وحكمها ونقاطها)، وما بعده على الخطة الجديدة
           </p>
@@ -785,7 +785,7 @@ export function StudentSheet({
         {student.plan.withdrawnAt ? (
           <>
             <p className="text-sm font-bold text-red-800">
-              🚪 منسحبة منذ{" "}
+              منسحبة منذ{" "}
               {new Date(student.plan.withdrawnAt + "T00:00:00").toLocaleDateString("ar-u-ca-gregory-nu-arab", {
                 day: "numeric",
                 month: "long",
@@ -818,11 +818,11 @@ export function StudentSheet({
             onClick={() => setWithdrawing(true)}
             className="w-full rounded-xl bg-amber-50 py-2 text-sm font-bold text-amber-900 ring-1 ring-amber-300"
           >
-            🚪 تسجيل انسحاب
+            تسجيل انسحاب
           </button>
         ) : (
           <>
-            <p className="mb-1 text-sm font-bold text-amber-900">🚪 سبب الانسحاب (اختياري)</p>
+            <p className="mb-1 text-sm font-bold text-amber-900">سبب الانسحاب (اختياري)</p>
             <textarea
               className={`${inputCls} min-h-16`}
               value={withdrawReason}
@@ -873,6 +873,6 @@ export function GoalDots({ student }: { student: Student }) {
   const start = hifzStartLabel(student.plan);
   if (!start) return null;
   return (
-    <span className="text-[11px] font-normal text-white/80">📖 {start}</span>
+    <span className="text-[11px] font-normal text-white/80">{start}</span>
   );
 }

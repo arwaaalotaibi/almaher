@@ -69,7 +69,7 @@ function SupportInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="🛟 الدعم والاقتراحات" back="/" />
+      <PageHeader title="الدعم والاقتراحات" back="/" />
       <p className="-mt-2 mb-4 text-sm text-silver-600">
         رسائل الطالبات: مشاكل تقنية واقتراحات واستفسارات — ردّك يصلها في
         صفحتها
@@ -99,7 +99,6 @@ function SupportInner() {
 
       {list.length === 0 ? (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">📭</p>
           <p className="mt-2 font-kufi font-bold text-plum-800">
             لا رسائل هنا
           </p>
@@ -118,7 +117,7 @@ function SupportInner() {
                     className="min-w-0 truncate text-start text-sm font-bold text-plum-800 underline decoration-plum-200 decoration-dotted underline-offset-4"
                     title="فتح ملف الطالبة"
                   >
-                    🌸 {studentLabel(m.studentId)} ‹
+                    {studentLabel(m.studentId)} ‹
                   </button>
                   <button
                     type="button"
@@ -149,7 +148,7 @@ function SupportInner() {
                       rel="noreferrer"
                       className="mt-2 block rounded-xl bg-emerald-50 py-1.5 text-center text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200"
                     >
-                      📲 عن الخطة؟ أرسليها لمعلّمتها{t ? ` (${t.name})` : ""} مع خطتها
+                      عن الخطة؟ أرسليها لمعلّمتها{t ? ` (${t.name})` : ""} مع خطتها
                     </a>
                   );
                 })()}

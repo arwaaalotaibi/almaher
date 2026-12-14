@@ -125,7 +125,7 @@ function PlansInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="📋 تأكيد خطط الفصل" back="/" />
+      <PageHeader title="تأكيد خطط الفصل" back="/" />
       <p className="-mt-2 mb-4 text-sm text-silver-600">
         كل طالبة تراجع خطتها في بداية الفصل: إمّا تؤكّدها أو تكتب ملاحظة. عدّلي الخطة
         من بطاقة الطالبة، وستُطلب منها إعادة التأكيد تلقائياً.
@@ -152,14 +152,14 @@ function PlansInner() {
       {/* ملخّص */}
       <div className="mb-5 grid grid-cols-3 gap-2 text-center">
         {[
-          { k: "⚠️", l: "ملاحظات", n: groups.issue.length, c: "bg-amber-50 text-amber-900" },
-          { k: "⏳", l: "لم تؤكّد", n: groups.pending.length, c: "bg-cream text-plum-800" },
-          { k: "✅", l: "أكّدت", n: groups.ok.length, c: "bg-emerald-50 text-emerald-800" },
+          { k: "", l: "ملاحظات", n: groups.issue.length, c: "bg-amber-50 text-amber-900" },
+          { k: "", l: "لم تؤكّد", n: groups.pending.length, c: "bg-cream text-plum-800" },
+          { k: "", l: "أكّدت", n: groups.ok.length, c: "bg-emerald-50 text-emerald-800" },
         ].map((x) => (
-          <div key={x.k} className={`rounded-2xl py-3 ${x.c}`}>
+          <div key={x.l} className={`rounded-2xl py-3 ${x.c}`}>
             <p className="text-xl font-bold">{ar(x.n)}</p>
             <p className="text-[11px] font-bold">
-              {x.k} {x.l}
+              {x.l}
             </p>
           </div>
         ))}
@@ -175,16 +175,16 @@ function PlansInner() {
       {/* ⚠️ ملاحظات الطالبات */}
       <section className="mb-6">
         <h2 className="mb-2 font-kufi text-base font-bold text-amber-900">
-          ⚠️ أبلغن عن خطأ ({ar(groups.issue.length)})
+          أبلغن عن خطأ ({ar(groups.issue.length)})
         </h2>
         {groups.issue.length === 0 ? (
-          <p className="rounded-xl bg-cream/60 px-3 py-2.5 text-xs text-silver-600">لا ملاحظات قائمة 🌸</p>
+          <p className="rounded-xl bg-cream/60 px-3 py-2.5 text-xs text-silver-600">لا ملاحظات قائمة </p>
         ) : (
           <div className="grid gap-2.5">
             {groups.issue.map(({ st, note, at, msgId }) => (
               <div key={st.id} className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm font-bold text-plum-800">🌸 {st.name}</span>
+                  <span className="min-w-0 truncate text-sm font-bold text-plum-800">{st.name}</span>
                   <span className="shrink-0 text-[11px] text-silver-600">{at && fmtDate(at)}</span>
                 </div>
                 <p className="mb-2 text-[11px] font-bold text-silver-600">{hLabel(st)}</p>
@@ -195,7 +195,7 @@ function PlansInner() {
                     onClick={() => setSelected(st)}
                     className="flex-1 rounded-xl bg-plum-600 py-2 text-xs font-bold text-white"
                   >
-                    ✏️ تعديل خطتها
+                    تعديل خطتها
                   </button>
                   <a
                     href={whatsappLink(
@@ -207,7 +207,7 @@ function PlansInner() {
                     className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white"
                     aria-label="مراسلة عبر واتساب"
                   >
-                    📲
+                    واتساب
                   </a>
                 </div>
                 {isAdmin && (
@@ -220,7 +220,7 @@ function PlansInner() {
                     rel="noreferrer"
                     className="mt-2 block w-full rounded-xl bg-emerald-50 py-2 text-center text-xs font-bold text-emerald-800 ring-1 ring-emerald-300"
                   >
-                    📲 أرسلي الملاحظة لمعلّمتها
+                    أرسلي الملاحظة لمعلّمتها
                     {teachers.find((t) => t.id === st.teacherId)?.name && (
                       <span> ({teachers.find((t) => t.id === st.teacherId)?.name})</span>
                     )}
@@ -228,12 +228,12 @@ function PlansInner() {
                 )}
                 {replyFor === msgId ? (
                   <div className="mt-2 rounded-xl bg-white p-2.5">
-                    <p className="mb-1 text-[11px] font-bold text-plum-800">💬 ردّكِ عليها (الخطة صحيحة كما هي)</p>
+                    <p className="mb-1 text-[11px] font-bold text-plum-800">ردّكِ عليها (الخطة صحيحة كما هي)</p>
                     <textarea
                       className="min-h-20 w-full rounded-lg border border-cream-dark p-2 text-sm"
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
-                      placeholder="مثال: خطتكِ صحيحة، المراجعة ١٠ أوجه كما اتفقنا في اللقاء الأول 🌸"
+                      placeholder="مثال: خطتكِ صحيحة، المراجعة ١٠ أوجه كما اتفقنا في اللقاء الأول "
                       autoFocus
                     />
                     <div className="mt-2 grid grid-cols-2 gap-2">
@@ -268,7 +268,7 @@ function PlansInner() {
                     }}
                     className="mt-2 w-full rounded-xl bg-white py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-300"
                   >
-                    💬 الخطة صحيحة — اكتبي لها ردّاً
+                    الخطة صحيحة — اكتبي لها ردّاً
                   </button>
                 )}
                 <p className="mt-2 text-[10px] text-amber-800">
@@ -283,10 +283,10 @@ function PlansInner() {
       {/* ⏳ لم يؤكّدن */}
       <section className="mb-6">
         <h2 className="mb-2 font-kufi text-base font-bold text-plum-800">
-          ⏳ لم يؤكّدن بعد ({ar(groups.pending.length)})
+          لم يؤكّدن بعد ({ar(groups.pending.length)})
         </h2>
         {groups.pending.length === 0 ? (
-          <p className="rounded-xl bg-cream/60 px-3 py-2.5 text-xs text-silver-600">الجميع أكّدن 🎉</p>
+          <p className="rounded-xl bg-cream/60 px-3 py-2.5 text-xs text-silver-600">الجميع أكّدن </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {groups.pending.map((st) => (
@@ -308,7 +308,7 @@ function PlansInner() {
       {/* ✅ أكّدن */}
       <section>
         <h2 className="mb-2 font-kufi text-base font-bold text-emerald-800">
-          ✅ أكّدن خطتهن ({ar(groups.ok.length)})
+          أكّدن خطتهن ({ar(groups.ok.length)})
         </h2>
         {groups.ok.length === 0 ? (
           <p className="rounded-xl bg-cream/60 px-3 py-2.5 text-xs text-silver-600">لا تأكيدات بعد</p>
@@ -333,7 +333,7 @@ function PlansInner() {
       {/* 📜 سجلّ الملاحظات */}
       <section className="mt-8">
         <h2 className="mb-1 font-kufi text-base font-bold text-plum-800">
-          📜 سجلّ ملاحظات الخطط ({ar(history.length)})
+          سجلّ ملاحظات الخطط ({ar(history.length)})
         </h2>
         <p className="mb-2 text-[11px] text-silver-600">
           كل ما كتبته الطالبات عن خططهن، بما فيه ما عُولج وأُكّد بعد التعديل
@@ -345,12 +345,12 @@ function PlansInner() {
             {history.map(({ m, st, note, term, state }) => {
               const badge =
                 state === "done"
-                  ? { t: "✅ عُدّلت وأكّدت", c: "bg-emerald-50 text-emerald-800" }
+                  ? { t: "عُدّلت وأكّدت", c: "bg-emerald-50 text-emerald-800" }
                   : state === "replied"
-                    ? { t: "💬 رُدّ عليها — بانتظار تأكيدها", c: "bg-emerald-50 text-emerald-800" }
+                    ? { t: "رُدّ عليها — بانتظار تأكيدها", c: "bg-emerald-50 text-emerald-800" }
                     : state === "edited"
-                      ? { t: "✏️ عُدّلت — بانتظار تأكيدها", c: "bg-plum-50 text-plum-700" }
-                      : { t: "⚠️ قائمة", c: "bg-amber-100 text-amber-900" };
+                      ? { t: "عُدّلت — بانتظار تأكيدها", c: "bg-plum-50 text-plum-700" }
+                      : { t: "قائمة", c: "bg-amber-100 text-amber-900" };
               return (
                 <div key={m.id} className="rounded-2xl border border-cream-dark bg-white p-3">
                   <div className="flex items-center justify-between gap-2">
@@ -359,7 +359,7 @@ function PlansInner() {
                       onClick={() => st && setSelected(st)}
                       className="min-w-0 flex-1 truncate text-start text-sm font-bold text-plum-800"
                     >
-                      🌸 {st?.name ?? "طالبة محذوفة"}
+                      {st?.name ?? "طالبة محذوفة"}
                     </button>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.c}`}>
                       {badge.t}
@@ -370,7 +370,7 @@ function PlansInner() {
                     {term ? ` · فصل ${term}` : ""} · {fmtDate(m.createdAt)}
                   </p>
                   <p className="mt-1.5 rounded-xl bg-cream/60 px-3 py-2 text-sm text-ink">{note || "—"}</p>
-                  {m.reply && <p className="mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">💬 ردّكِ: {m.reply}</p>}
+                  {m.reply && <p className="mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">ردّكِ: {m.reply}</p>}
                 </div>
               );
             })}

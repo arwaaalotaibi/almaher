@@ -41,11 +41,11 @@ export default function HistoryPage() {
 type Filter = "all" | "delete" | "update";
 
 function Parts({ log }: { log: Omit<RecitationLog, "id" | "createdAt"> }) {
-  if (!log.attended) return <p className="text-sm font-bold text-amber-700">🚫 غائبة</p>;
+  if (!log.attended) return <p className="text-sm font-bold text-amber-700">غائبة</p>;
   const rows: [string, string, number | undefined][] = [
-    ["📖 حفظ", recitePartLabel(log.tasmi), log.faces?.tasmi],
-    ["📌 تثبيت", recitePartLabel(log.tathbit), log.faces?.tathbit],
-    ["🔁 مراجعة", recitePartLabel(log.muraja), log.faces?.muraja],
+    ["حفظ", recitePartLabel(log.tasmi), log.faces?.tasmi],
+    ["تثبيت", recitePartLabel(log.tathbit), log.faces?.tathbit],
+    ["مراجعة", recitePartLabel(log.muraja), log.faces?.muraja],
   ];
   const shown = rows.filter(([, l]) => l);
   if (shown.length === 0) return <p className="text-sm text-silver-600">حاضرة — بلا مقاطع</p>;
@@ -57,7 +57,7 @@ function Parts({ log }: { log: Omit<RecitationLog, "id" | "createdAt"> }) {
           {f ? <span className="text-silver-600"> ({facesLabel(f)})</span> : null}
         </p>
       ))}
-      {log.note && <p className="text-xs text-amber-800">📝 {log.note}</p>}
+      {log.note && <p className="text-xs text-amber-800">{log.note}</p>}
     </div>
   );
 }
@@ -107,7 +107,7 @@ function HistoryInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="🗂️ أرشيف السجلات" back="/" />
+      <PageHeader title="أرشيف السجلات" back="/" />
       <p className="mb-4 text-sm text-silver-600">
         كل سجلّ تسميع حُذف (مثل «↩️ التراجع عن الاعتماد») أو عُدّل تُحفظ نسخته السابقة هنا مع من قام
         بذلك ومتى — واسترجعيه بضغطة إن كان خطأً.
@@ -126,8 +126,8 @@ function HistoryInner() {
             {(
               [
                 ["all", "الكل"],
-                ["delete", "🗑️ المحذوفة"],
-                ["update", "✏️ المعدّلة"],
+                ["delete", "المحذوفة"],
+                ["update", "المعدّلة"],
               ] as [Filter, string][]
             ).map(([k, l]) => (
               <button
@@ -144,14 +144,14 @@ function HistoryInner() {
           </div>
           <input
             className={`${inputCls} mb-4`}
-            placeholder="🔎 ابحثي باسم الطالبة"
+            placeholder="ابحثي باسم الطالبة"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
 
           {rows.length === 0 ? (
             <p className="card rounded-2xl py-8 text-center text-sm font-bold text-silver-600">
-              لا شيء هنا — لم يُحذف أو يُعدَّل أي سجلّ منذ تفعيل الأرشيف 🌸
+              لا شيء هنا — لم يُحذف أو يُعدَّل أي سجلّ منذ تفعيل الأرشيف 
             </p>
           ) : (
             <div className="grid gap-2.5">
@@ -217,7 +217,7 @@ function HistoryInner() {
             onClick={load}
             className="mx-auto mt-5 block text-sm font-bold text-plum-700 underline"
           >
-            🔄 تحديث
+            تحديث
           </button>
         </>
       )}
@@ -232,7 +232,7 @@ function HistoryInner() {
           return (
             <Sheet open onClose={() => setPending(null)} title="↩️ تأكيد الاسترجاع">
               <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">
-                ⚠️ {st?.name ?? "طالبة"} — لقاء {fmtDay(pending.log.date)}
+                {st?.name ?? "طالبة"} — لقاء {fmtDay(pending.log.date)}
                 <span className="block text-xs font-normal">
                   {cur
                     ? "سيُستبدل السجلّ الموجود الآن بالنسخة المؤرشفة (ويُحفظ الحالي في الأرشيف)."

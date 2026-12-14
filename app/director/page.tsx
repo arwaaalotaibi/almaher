@@ -238,15 +238,15 @@ function DirectorInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="📈 نبض الماهر" back="/" />
+      <PageHeader title="نبض الماهر" back="/" />
 
       <Link href="/achievements" className="mb-3 block rounded-xl bg-plum-600 py-2.5 text-center font-kufi text-sm font-bold text-white">
-        📊 قوائم الإنجاز (المواظبات · المتقدمات · المتأخرات · الأكثر حفظاً)
+        قوائم الإنجاز (المواظبات · المتقدمات · المتأخرات · الأكثر حفظاً)
       </Link>
 
       {/* النطاق والفترة */}
       <div className="mb-2 flex flex-wrap gap-1.5">
-        {[{ id: "", label: "🌍 كل الحلقات" }, ...halaqas.map((h) => ({ id: h.id, label: halaqaTitle(h) }))].map((h) => (
+        {[{ id: "", label: "كل الحلقات" }, ...halaqas.map((h) => ({ id: h.id, label: halaqaTitle(h) }))].map((h) => (
           <button
             key={h.id}
             type="button"
@@ -273,16 +273,16 @@ function DirectorInner() {
       {/* المؤشرات */}
       <div className="mb-5 grid grid-cols-3 gap-2">
         {[
-          { i: "🌸", l: "طالبة", v: ar(rows.length) },
-          { i: "✅", l: "نسبة الحضور", v: `${ar(pct(tAttends, tAttends + tAbsents))}٪`, sub: `${ar(tAttends)} حضور · ${ar(tAbsents)} غياب` },
-          { i: "📖", l: "أوجه الحفظ", v: ar(tHifz), sub: tAttends ? `${(tHifz / tAttends).toFixed(1)} للقاء` : "" },
-          { i: "🔁", l: "أوجه المراجعة", v: ar(tMur), sub: tAttends ? `${(tMur / tAttends).toFixed(1)} للقاء` : "" },
-          { i: "⚠️", l: "يحتجن متابعة", v: ar(needAttention), sub: `${ar(behind.length)} متأخرة · ${ar(overLimit.length)} غياب ≥${ar(ALLOWED_ABSENCES)}` },
-          { i: "🏆", l: "المتصدرة", v: leader ? leader.name.split(/\s+/).slice(0, 2).join(" ") : "—", sub: leader ? `${ar(leader.points)} نقطة` : "", small: true },
+          { i: "", l: "طالبة", v: ar(rows.length) },
+          { i: "", l: "نسبة الحضور", v: `${ar(pct(tAttends, tAttends + tAbsents))}٪`, sub: `${ar(tAttends)} حضور · ${ar(tAbsents)} غياب` },
+          { i: "", l: "أوجه الحفظ", v: ar(tHifz), sub: tAttends ? `${(tHifz / tAttends).toFixed(1)} للقاء` : "" },
+          { i: "", l: "أوجه المراجعة", v: ar(tMur), sub: tAttends ? `${(tMur / tAttends).toFixed(1)} للقاء` : "" },
+          { i: "", l: "يحتجن متابعة", v: ar(needAttention), sub: `${ar(behind.length)} متأخرة · ${ar(overLimit.length)} غياب ≥${ar(ALLOWED_ABSENCES)}` },
+          { i: "", l: "المتصدرة", v: leader ? leader.name.split(/\s+/).slice(0, 2).join(" ") : "—", sub: leader ? `${ar(leader.points)} نقطة` : "", small: true },
         ].map((k) => (
           <div key={k.l} className="card rounded-2xl px-2 py-3 text-center">
             <p className={`font-bold text-plum-800 ${k.small ? "truncate text-sm" : "text-xl"}`}>{k.v}</p>
-            <p className="mt-0.5 text-[10px] font-bold text-silver-600">{k.i} {k.l}</p>
+            <p className="mt-0.5 text-[10px] font-bold text-silver-600">{k.l}</p>
             {k.sub && <p className="text-[10px] text-silver-500">{k.sub}</p>}
           </div>
         ))}
@@ -290,7 +290,7 @@ function DirectorInner() {
 
       {/* الحلقات */}
       {!halaqaId && (
-        <Section title="🕌 الحلقات" hint={periodLabel}>
+        <Section title="الحلقات" hint={periodLabel}>
           <div className="overflow-x-auto rounded-2xl border border-cream-dark">
             <table className="w-full min-w-[520px] text-xs">
               <thead className="bg-cream text-[11px] text-plum-800">
@@ -298,8 +298,8 @@ function DirectorInner() {
                   <th className="px-2 py-2 text-start">الحلقة</th>
                   <th className="px-2 py-2">طالبات</th>
                   <th className="px-2 py-2">حضور</th>
-                  <th className="px-2 py-2">📖 حفظ</th>
-                  <th className="px-2 py-2">🔁 مراجعة</th>
+                  <th className="px-2 py-2">حفظ</th>
+                  <th className="px-2 py-2">مراجعة</th>
                   <th className="px-2 py-2">متأخرات</th>
                   <th className="px-2 py-2 text-start">آخر تسجيل</th>
                   <th className="px-2 py-2 text-start">الأولى</th>
@@ -329,7 +329,7 @@ function DirectorInner() {
       )}
 
       {/* السباق */}
-      <Section title="🏆 نتائج السباق" hint={`${periodLabel} · ${ar(active.length)} طالبة لها نقاط`}>
+      <Section title="نتائج السباق" hint={`${periodLabel} · ${ar(active.length)} طالبة لها نقاط`}>
         {active.length === 0 ? (
           <p className="rounded-xl bg-cream/60 px-3 py-2 text-xs text-silver-600">لا نقاط في هذه الفترة بعد</p>
         ) : (
@@ -349,7 +349,7 @@ function DirectorInner() {
                     <span className="block truncate text-sm text-plum-800">{e.name}</span>
                     {!halaqaId && <span className="block text-[10px] font-normal text-silver-600">{e.halaqaLabel}</span>}
                   </span>
-                  <span className="shrink-0 text-[11px] text-silver-600">📖 {ar(e.faces)} · 🕌 {ar(e.attends)}</span>
+                  <span className="shrink-0 text-[11px] text-silver-600">{ar(e.faces)} وجه، {ar(e.attends)} حضور</span>
                   <span className="w-16 shrink-0 text-end text-sm font-bold text-plum-700">{ar(e.points)} ن</span>
                 </button>
               );
@@ -364,29 +364,29 @@ function DirectorInner() {
       </Section>
 
       {/* متابعة */}
-      <Section title="⚠️ يحتجن متابعة" hint="من الأهم إلى الأقل">
+      <Section title="يحتجن متابعة" hint="من الأهم إلى الأقل">
         <div className="grid gap-4">
           <div>
-            <p className="mb-1.5 text-xs font-bold text-red-800">🚫 بلغن الحدّ المسموح من الغياب أو تجاوزنه ({ar(overLimit.length)})</p>
-            <ListMore id="abs" items={overLimit} empty="لا أحد 🌸" render={(r) => <Person key={r.s.id} r={r} metric={`${ar(r.termAbs)} غيابات`} tone="red" />} />
+            <p className="mb-1.5 text-xs font-bold text-red-800">بلغن الحدّ المسموح من الغياب أو تجاوزنه ({ar(overLimit.length)})</p>
+            <ListMore id="abs" items={overLimit} empty="لا أحد " render={(r) => <Person key={r.s.id} r={r} metric={`${ar(r.termAbs)} غيابات`} tone="red" />} />
           </div>
           <div>
-            <p className="mb-1.5 text-xs font-bold text-amber-900">📉 متأخرات عن خطة الحفظ ({ar(behind.length)})</p>
-            <ListMore id="behind" items={behind} empty="الجميع على الخطة أو متقدّمات 🎉" render={(r) => <Person key={r.s.id} r={r} metric={`متأخرة ${ar(-(r.ahead ?? 0))} وجه`} tone="amber" />} />
+            <p className="mb-1.5 text-xs font-bold text-amber-900">متأخرات عن خطة الحفظ ({ar(behind.length)})</p>
+            <ListMore id="behind" items={behind} empty="الجميع على الخطة أو متقدّمات " render={(r) => <Person key={r.s.id} r={r} metric={`متأخرة ${ar(-(r.ahead ?? 0))} وجه`} tone="amber" />} />
           </div>
           <div>
-            <p className="mb-1.5 text-xs font-bold text-plum-800">🔁 غيابات متتالية ({ar(streaks.length)})</p>
+            <p className="mb-1.5 text-xs font-bold text-plum-800">غيابات متتالية ({ar(streaks.length)})</p>
             <ListMore id="streak" items={streaks} empty="لا غيابات متتالية" render={(r) => <Person key={r.s.id} r={r} metric={`${ar(r.absentStreak)} لقاءات متتالية`} />} />
           </div>
           <div>
-            <p className="mb-1.5 text-xs font-bold text-plum-800">⏳ لم يُسجَّل لهن آخر لقاء ({ar(missed.length)})</p>
+            <p className="mb-1.5 text-xs font-bold text-plum-800">لم يُسجَّل لهن آخر لقاء ({ar(missed.length)})</p>
             <ListMore id="missed" items={missed} empty="كل اللقاءات مسجّلة ✓" render={(r) => <Person key={r.s.id} r={r} metric="بلا سجل" />} />
           </div>
         </div>
       </Section>
 
       {/* كمية التسميع لكل طالبة */}
-      <Section title="📖 كمية التسميع لكل طالبة" hint={periodLabel}>
+      <Section title="كمية التسميع لكل طالبة" hint={periodLabel}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="font-bold text-plum-700">ترتيب:</span>
           {([
@@ -406,9 +406,9 @@ function DirectorInner() {
             <thead className="bg-cream text-[11px] text-plum-800">
               <tr>
                 <th className="px-2 py-2 text-start">الطالبة</th>
-                <th className="px-2 py-2">📖 حفظ</th>
-                <th className="px-2 py-2">📌 تثبيت</th>
-                <th className="px-2 py-2">🔁 مراجعة</th>
+                <th className="px-2 py-2">حفظ</th>
+                <th className="px-2 py-2">تثبيت</th>
+                <th className="px-2 py-2">مراجعة</th>
                 <th className="px-2 py-2">حضور / غياب</th>
                 <th className="px-2 py-2">نقاط</th>
                 <th className="px-2 py-2">الخطة</th>
@@ -447,17 +447,17 @@ function DirectorInner() {
         href={halaqaId ? `/recite-print?halaqa=${halaqaId}` : "/recite-print"}
         className="mb-2 block rounded-xl bg-plum-600 py-2.5 text-center font-kufi text-sm font-bold text-white"
       >
-        🖨️ طباعة سجل التسميع (لكل لقاء)
+        طباعة سجل التسميع (لكل لقاء)
       </Link>
       <Link href="/usage" className="mb-2 block rounded-xl bg-cream py-2.5 text-center font-kufi text-sm font-bold text-plum-800">
-        📱 متابعة الاستخدام (آخر دخول ومسمّعي)
+        متابعة الاستخدام (آخر دخول ومسمّعي)
       </Link>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={exportCsv} className="rounded-xl bg-emerald-600 py-2.5 font-kufi text-sm font-bold text-white">
           ⬇️ تصدير Excel
         </button>
         <Link href="/absences" className="rounded-xl bg-cream py-2.5 text-center font-kufi text-sm font-bold text-plum-800">
-          🚫 متابعة الغياب
+          متابعة الغياب
         </Link>
       </div>
 

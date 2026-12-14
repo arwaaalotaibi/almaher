@@ -74,7 +74,7 @@ function AbsencesInner() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <PageHeader title="🚫 متابعة الغياب" back="/" />
+      <PageHeader title="متابعة الغياب" back="/" />
       <p className="-mt-2 mb-4 text-sm text-silver-600">
         غيابات هذا الفصل من تاريخ بدايته. المسموح {ar(ALLOWED_ABSENCES)} غيابات في الفصل بحسب اللائحة.
       </p>
@@ -107,11 +107,11 @@ function AbsencesInner() {
         ))}
       </div>
       <p className="mb-5 rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-bold text-emerald-800">
-        🌟 بلا غياب: {ar(groups.present)} طالبة
+        بلا غياب: {ar(groups.present)} طالبة
       </p>
       {totalAbsent === 0 && (
         <div className="card mb-4 rounded-2xl p-6 text-center text-sm text-silver-600">
-          لا غيابات مسجّلة هذا الفصل 🎉
+          لا غيابات مسجّلة هذا الفصل 
         </div>
       )}
 
@@ -121,7 +121,7 @@ function AbsencesInner() {
         return (
           <section key={t.n} className="mb-6">
             <h2 className="mb-2 font-kufi text-base font-bold text-plum-800">
-              {t.n >= ALLOWED_ABSENCES ? "⚠️ " : ""}
+              {t.n >= ALLOWED_ABSENCES ? "" : ""}
               {t.label} ({ar(rows.length)}) <span className="text-xs font-medium text-silver-600">— {t.hint}</span>
             </h2>
             <div className="grid gap-2">
@@ -133,7 +133,7 @@ function AbsencesInner() {
                       onClick={() => setSelected(st)}
                       className="min-w-0 flex-1 text-start"
                     >
-                      <span className="block truncate text-sm font-bold text-plum-800">🌸 {st.name}</span>
+                      <span className="block truncate text-sm font-bold text-plum-800">{st.name}</span>
                       {!halaqaId && <span className="block text-[11px] text-silver-600">{hLabel(st)}</span>}
                     </button>
                     <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-plum-800">
@@ -149,11 +149,11 @@ function AbsencesInner() {
                       className="shrink-0 rounded-xl bg-emerald-500 px-2.5 py-1.5 text-xs font-bold text-white"
                       aria-label="مراسلة عبر واتساب"
                     >
-                      📲
+                      واتساب
                     </a>
                   </div>
                   <p className="mt-1.5 text-[11px] text-silver-600">
-                    📅 {dates.map(fmtDate).join(" · ")}
+                    {dates.map(fmtDate).join(" · ")}
                   </p>
                 </div>
               ))}

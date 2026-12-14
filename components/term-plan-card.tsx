@@ -11,8 +11,8 @@ export function TermPlanCard({ tp, voice = "student", className = "card" }: { tp
   // المطلوب في كل لقاء باقٍ لإتمام القسم (مقرَّباً لربع وجه للأعلى)
   const needOf = (rem: number) => (tp.meetingsLeft > 0 && rem > 0 ? Math.ceil((rem / tp.meetingsLeft) * 4 - 1e-9) / 4 : 0);
   const parts = [
-    { i: "📖", l: "الحفظ", as: "حفظاً", total: tp.totalHifz, rem: tp.remHifz, over: tp.overHifz, need: needOf(tp.remHifz), per: tp.perHifz },
-    { i: "🔁", l: "المراجعة", as: "مراجعةً", total: tp.totalMur, rem: tp.remMur, over: tp.overMur, need: needOf(tp.remMur), per: tp.perMur },
+    { i: "", l: "الحفظ", as: "حفظاً", total: tp.totalHifz, rem: tp.remHifz, over: tp.overHifz, need: needOf(tp.remHifz), per: tp.perHifz },
+    { i: "", l: "المراجعة", as: "مراجعةً", total: tp.totalMur, rem: tp.remMur, over: tp.overMur, need: needOf(tp.remMur), per: tp.perMur },
   ].filter((x) => x.total > 0);
   const done = tp.status === "done";
   // الإجمالي يتجاوز ١٠٠ فقط بعد إتمام الخطة كاملة (زيادة قسم لا تغطّي نقص الآخر)
@@ -34,7 +34,7 @@ export function TermPlanCard({ tp, voice = "student", className = "card" }: { tp
     : tp.meetingsLeft === 0
       ? "انتهت لقاءات الفصل ولم تكتمل الخطة"
       : behind.length === 0
-        ? `باقي ${meetingsLabel(tp.meetingsLeft)} — على وتيرتها الحالية تُتمّ الخطة ✅`
+        ? `باقي ${meetingsLabel(tp.meetingsLeft)} — على وتيرتها الحالية تُتمّ الخطة `
         : `باقي ${meetingsLabel(tp.meetingsLeft)} — لتلحق الخطة تحتاج كل لقاء: ${behind
             .map((x) => `${facesPlain(q(x.need))} ${x.as} (خطتها ${facesPlain(q(x.per))})`)
             .join(" و")}`;
