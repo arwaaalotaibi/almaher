@@ -23,6 +23,7 @@ import {
   partOn,
   segDateLabel,
   STUDENT_PICK_KEY,
+  termMilestones,
   todaySegment,
   useApp,
   needsPlanConfirm,
@@ -469,6 +470,13 @@ export function StudentHome() {
           );
         }
         const next = schedule && curIdx > 0 ? schedule[curIdx - 1] : null;
+        // بعد آخر لقاء: محطة قادمة (السرد أو الاختبار) إن بقيت واحدة لم تحن
+        const upcoming = (() => {
+          const m = termMilestones(halaqa).find((x) => dayNo(x.date) >= dayNo(new Date()));
+          if (!m) return null;
+          const d = dayNo(m.date) - dayNo(new Date());
+          return d === 0 ? `${m.label} اليوم` : d === 1 ? `${m.label} غداً` : `${m.label} بعد ${d === 2 ? "يومين" : d <= 10 ? `${ar(d)} أيام` : `${ar(d)} يوماً`}`;
+        })();
         return (
           <>
             {/* رأس برقوقي بزخرفة ذهبية */}
@@ -537,12 +545,35 @@ export function StudentHome() {
                 </>
               ) : (
                 <>
-                  <span className="block text-xs font-bold text-gold">{schedule ? "أحسنتِ" : "أهلاً بكِ"}</span>
-                  <span className="mt-1 block font-kufi text-lg font-bold text-plum-800">{schedule ? "اكتمل الفصل" : "خطتي"}</span>
-                  <span className="mt-0.5 block text-xs text-silver-600">{schedule ? "افتحي خطتكِ لتري ما أنجزتِ" : "افتحي خطتكِ"}</span>
+                  <span className="block text-xs font-bold text-gold">{schedule ? (upcoming ?? "إجازة موفّقة") : "أهلاً بكِ"}</span>
+                  <span className="mt-1 block font-kufi text-lg font-bold text-plum-800">{schedule ? "أتممتِ الفصل" : "خطتي"}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-silver-600">
+                    {schedule ? "بارك الله في سعيكِ، وموعدنا الفصل القادم بإذن الله" : "افتحي خطتكِ"}
+                  </span>
                 </>
               )}
             </button>
+            {/* 🌿 بين الفصلين: لا لقاء قادم — اقتراحان يُبقيان المحفوظ حيّاً */}
+            {!next && schedule && (
+              <div className="mx-auto mb-4 grid w-[88%] max-w-sm grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => go("quran", "review")}
+                  className="flex items-center justify-center gap-1.5 rounded-full bg-gold px-3 py-2.5 font-kufi text-[13px] font-bold text-white transition active:scale-[0.98]"
+                >
+                  <Icon name="review" size={16} />
+                  راجعي محفوظكِ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go("quran", "listen")}
+                  className="flex items-center justify-center gap-1.5 rounded-full border border-gold/50 bg-white px-3 py-2.5 font-kufi text-[13px] font-bold text-plum-800 transition active:scale-[0.98]"
+                >
+                  <Icon name="listen" size={16} />
+                  استمعي لوردكِ
+                </button>
+              </div>
+            )}
             {/* 🎧 استعدّي للقاء: مسمّعي يفتح على مقطع اللقاء القادم */}
             {next && partOn(me.plan, "hifz") && (
               <button

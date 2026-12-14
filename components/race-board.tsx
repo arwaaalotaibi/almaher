@@ -502,6 +502,51 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
   );
 }
 
+/** 📜 نتائج فصولي السابقة: من أرشيف الفصول المغلقة (تُحفظ النتيجة عند بدء فصل جديد) */
+function PastTerms({ myId }: { myId: string }) {
+  const { terms, termResults } = useApp();
+  // من جدول النتائج (كل طالبة يصلها صفّها فقط)، وإلا فمن الأرشيف نفسه إن حُفظت فيه
+  const mine = terms.flatMap((t) => {
+    const row = (termResults ?? []).find((x) => x.termId === t.id && x.studentId === myId);
+    const r = row ?? t.students.find((x) => x.id === myId)?.result;
+    return r ? [{ t, r }] : [];
+  });
+  if (!mine.length) return null;
+  const when = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00`);
+    return isNaN(d.getTime()) ? "" : d.toLocaleDateString("ar-EG-u-nu-arab", { month: "long", year: "numeric" });
+  };
+  return (
+    <section className="mt-6">
+      <h2 className="mb-2 flex items-center gap-2 px-1 font-kufi text-[13px] font-bold text-plum-700">
+        <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+        فصولي السابقة
+        <span className="h-px flex-1 bg-gold/35" />
+      </h2>
+      <div className="grid gap-2">
+        {mine.map(({ t, r }) => (
+          <div key={t.id} className="card rounded-2xl px-4 py-3">
+            <p className="text-[11px] font-bold text-gold">فصل {when(t.termStart)}</p>
+            <div className="mt-2 grid grid-cols-4 gap-1 text-center">
+              {[
+                { v: r.rank ? ar(r.rank) : "—", l: r.rank && r.of ? `ترتيبي من ${ar(r.of)}` : "ترتيبي" },
+                { v: ar(r.points), l: "نقطة" },
+                { v: ar(Math.round(r.faces * 4) / 4), l: "وجه حفظ" },
+                { v: ar(r.stars), l: "نجمة" },
+              ].map((x) => (
+                <div key={x.l}>
+                  <p className="font-kufi text-xl font-bold leading-none text-plum-800">{x.v}</p>
+                  <p className="mt-1 text-[10px] font-bold text-silver-600">{x.l}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** 🏆/🌟 تبويب السباق: السباق بالنقاط، أو لوحة الماهرات */
 export function RaceAndStars(props: { myId?: string | null; defaultHalaqa?: string }) {
   const [view, setView] = useState<"race" | "stars">("race");
@@ -527,6 +572,7 @@ export function RaceAndStars(props: { myId?: string | null; defaultHalaqa?: stri
         ))}
       </div>
       {view === "race" ? <RaceBoard {...props} /> : <StarsBoard {...props} />}
+      {props.myId && <PastTerms myId={props.myId} />}
     </div>
   );
 }

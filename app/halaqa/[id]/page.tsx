@@ -23,8 +23,10 @@ import {
   type CoursePlan,
   type Student,
   isWithdrawn,
+  starAllowed,
 } from "@/lib/store";
 import { computeProgress } from "@/lib/progress";
+import { computeRace } from "@/lib/points";
 import { surahName } from "@/lib/mushaf";
 import { meetingsLabel } from "@/lib/arabic";
 import {
@@ -58,7 +60,7 @@ export default function HalaqaPage({
 function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const { halaqas, teachers, students, recitations, support } = useApp();
+  const { halaqas, teachers, students, recitations, support, readingProgress, tajweedResults } = useApp();
   const hydrated = useHydrated();
 
   const halaqa = halaqas.find((h) => h.id === id);
@@ -168,6 +170,32 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
       )
     )
       return;
+    // ٠) نتيجة كل طالبة في الفصل المنتهي (السباق والنجوم من بدايته) — تُحفظ مع الأرشيف فتبقى لها بعد بدء الجديد
+    const race = computeRace(students, halaqas, recitations, readingProgress, tajweedResults, {
+      halaqaId: id,
+      sinceISO: halaqa.termStart || undefined,
+    });
+    const ranked = race.filter((e) => e.points > 0).length;
+    const termResults = new Map(
+      race.map((e) => [
+        e.studentId,
+        {
+          rank: e.points > 0 ? e.rank : 0,
+          of: ranked,
+          points: e.points,
+          faces: e.faces,
+          attends: e.attends,
+          stars: recitations.filter(
+            (r) =>
+              r.studentId === e.studentId &&
+              r.star &&
+              r.attended &&
+              (!halaqa.termStart || r.date >= halaqa.termStart) &&
+              starAllowed(halaqa, r.date)
+          ).length,
+        },
+      ])
+    );
     // ١) حفظ الفصل المنتهي كاملاً: جدوله + خطة كل طالبة (تبقى الشارات والتاريخ)
     actions.archiveTerm({
       halaqaId: id,
@@ -178,6 +206,7 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
         id: s.id,
         name: s.name,
         plan: s.plan,
+        result: termResults.get(s.id),
       })),
     });
     // ٢) الفصل الجديد بتاريخه وعدد لقاءاته

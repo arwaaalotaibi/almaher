@@ -714,6 +714,23 @@ export interface SupportMsg {
   repliedAt?: string;
 }
 
+/** نتيجة طالبة في فصل منتهٍ: ترتيبها في حلقتها ونقاطها وأوجه حفظها وحضورها ونجومها */
+export interface TermResult {
+  rank: number; // 0 = بلا نقاط
+  of: number; // عدد المتسابقات في الحلقة (من لهنّ نقاط)
+  points: number;
+  faces: number;
+  attends: number;
+  stars: number;
+}
+
+/** صفّ نتيجة طالبة في فصل مغلق (جدول almaher_term_results) */
+export interface TermResultRow extends TermResult {
+  termId: string;
+  studentId: string;
+  termStart: string;
+}
+
 /** أرشيف فصل منتهٍ: جدوله + لقطة خطة كل طالبة عند الإغلاق —
     تكفي لإعادة بناء جدول الفصل القديم وأحكام سجلّاته */
 export interface TermArchive {
@@ -722,7 +739,8 @@ export interface TermArchive {
   day: string;
   termStart: string;
   termSessions: number;
-  students: { id: string; name: string; plan: CoursePlan }[];
+  /** result: نتيجة الطالبة النهائية في الفصل (تُحفظ عند الإغلاق — قد تغيب في أرشيف أقدم) */
+  students: { id: string; name: string; plan: CoursePlan; result?: TermResult }[];
   closedAt: string;
 }
 
@@ -775,6 +793,10 @@ export interface AppState {
   support: SupportMsg[];
   /** 🏅🏆 اختيارات المعلّمات (v21) — غير موجودة قبل تشغيل الملف */
   honors?: Honor[];
+  /** 📜 نتائج الفصول المغلقة (v27): الطالبة لا يصلها إلا صفّها؛ الإدارة ترى الكل */
+  termResults?: TermResultRow[];
+  /** هل جدول نتائج الفصول موجود (v27 مُشغَّل)؟ قبله تُحفظ النتيجة داخل الأرشيف نفسه كي لا تضيع */
+  termResultsReady?: boolean;
   settings: AppSettings;
   /** هل جدول رموز المعلّمات موجود (v12 مُشغَّل)؟ قبل ذلك لا نحاول الكتابة فيه */
   teacherCodesReady?: boolean;
@@ -1180,6 +1202,8 @@ function load(): AppState {
           : [],
         support: Array.isArray(parsed.support) ? parsed.support : [],
         honors: Array.isArray(parsed.honors) ? parsed.honors : [],
+        termResults: Array.isArray(parsed.termResults) ? parsed.termResults : [],
+        termResultsReady: parsed.termResultsReady === true,
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       };
     } else {
@@ -1350,7 +1374,7 @@ async function fetchAll<T>(
 }
 
 export async function pullRemote(): Promise<void> {
-  const [h, t, s, a, b, r, sess, trm, tj, tjr, rdp, sup, codes, setg, tcodes, hon] = await Promise.all([
+  const [h, t, s, a, b, r, sess, trm, tj, tjr, rdp, sup, codes, setg, tcodes, hon, tres] = await Promise.all([
     supabase
       .from("almaher_halaqas")
       // «*» لا «أعمدة محدّدة»: يعمل قبل إضافة عمودَي السرد/الاختبار وبعدها
@@ -1432,6 +1456,10 @@ export async function pullRemote(): Promise<void> {
     // 🏅🏆 متميزات اللقاء ولوحة الشرف (v21 — قبل تشغيله يعيد خطأ يُتجاهل)
     fetchAll<Record<string, unknown>>((f, t) =>
       supabase.from("almaher_honors").select("id,kind,period,halaqa_id,teacher_id,student_id,created_at").order("created_at").order("id").range(f, t)
+    ),
+    // 📜 نتائج الفصول المغلقة (v27 — قبل تشغيله يعيد خطأ يُتجاهل)
+    fetchAll<Record<string, unknown>>((f, t) =>
+      supabase.from("almaher_term_results").select("term_id,student_id,term_start,rank,of_count,points,faces,attends,stars").order("term_start").order("student_id").range(f, t)
     ),
   ]);
   const teacherCodeMap = new Map(
@@ -1621,6 +1649,20 @@ export async function pullRemote(): Promise<void> {
           studentId: row.student_id as string,
           createdAt: (row.created_at as string) ?? "",
         })),
+    termResults: tres.error
+      ? (getState().termResults ?? [])
+      : (tres.data ?? []).map((row) => ({
+          termId: row.term_id as string,
+          studentId: row.student_id as string,
+          termStart: String(row.term_start ?? "").slice(0, 10),
+          rank: Number(row.rank) || 0,
+          of: Number(row.of_count) || 0,
+          points: Number(row.points) || 0,
+          faces: Number(row.faces) || 0,
+          attends: Number(row.attends) || 0,
+          stars: Number(row.stars) || 0,
+        })),
+    termResultsReady: !tres.error,
     settings,
     teacherCodesReady: !tcodes.error,
   });
@@ -2453,14 +2495,43 @@ export const actions = {
     run(() => supabase.from("almaher_support").delete().eq("id", id));
   },
 
-  /** أرشفة الفصل المنتهي (جدوله + خطط طالباته) قبل بدء فصل جديد */
+  /** أرشفة الفصل المنتهي (جدوله + خطط طالباته) قبل بدء فصل جديد.
+      نتائج الطالبات تذهب إلى جدولها الخاص (v27) فلا تقرأ طالبة نتيجة غيرها؛ وإن لم يُشغَّل الملف بعد
+      بقيت داخل الأرشيف كي لا تضيع. */
   archiveTerm(t: Omit<TermArchive, "id" | "closedAt">) {
+    const ready = getState().termResultsReady === true;
+    const id = uid();
+    const rows: TermResultRow[] = t.students.flatMap((x) =>
+      x.result ? [{ ...x.result, termId: id, studentId: x.id, termStart: t.termStart }] : []
+    );
     const arch: TermArchive = {
       ...t,
-      id: uid(),
+      students: ready ? t.students.map((x) => ({ id: x.id, name: x.name, plan: x.plan })) : t.students,
+      id,
       closedAt: new Date().toISOString(),
     };
-    setState((s) => ({ ...s, terms: [arch, ...s.terms] }));
+    setState((s) => ({
+      ...s,
+      terms: [arch, ...s.terms],
+      termResults: ready ? [...(s.termResults ?? []), ...rows] : s.termResults,
+    }));
+    if (ready && rows.length)
+      run(() =>
+        supabase.from("almaher_term_results").insert(
+          rows.map((r) => ({
+            term_id: r.termId,
+            student_id: r.studentId,
+            halaqa_id: t.halaqaId,
+            term_start: r.termStart,
+            rank: r.rank,
+            of_count: r.of,
+            points: r.points,
+            faces: r.faces,
+            attends: r.attends,
+            stars: r.stars,
+          }))
+        )
+      );
     run(() =>
       supabase.from("almaher_terms").insert({
         id: arch.id,
