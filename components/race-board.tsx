@@ -17,7 +17,6 @@ const PERIODS = [
 ] as const;
 type PeriodKey = (typeof PERIODS)[number]["key"];
 
-const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** 🗓️ السباق والنجوم يُحسبان لكل فصل: من بداية فصل الحلقة (أو أبكر بداية بين الحلقات عند «كل الحلقات»).
     فإذا أُدخل تاريخ الفصل الجديد بدأ العدّ من الصفر تلقائياً. over = مضى آخر لقاء في الفصل. */
@@ -184,7 +183,7 @@ export function RaceBoard({
             السباق لم يبدأ بعد في هذه الفترة
           </p>
           <p className="mt-1 text-sm text-silver-600">
-            كل تسميع أو قراءة أو اختبار يرفع النقاط — كوني الأولى!
+            كل تسميع يرفع نقاطكِ، كوني الأولى!
           </p>
         </div>
       ) : (
@@ -197,7 +196,7 @@ export function RaceBoard({
               const h = pos === 0 ? "h-28" : pos === 1 ? "h-24" : "h-20";
               return (
                 <div key={pos} className="flex w-24 flex-col items-center">
-                  <span className="text-2xl">{MEDALS[pos]}</span>
+                  <Icon name="star" size={pos === 0 ? 22 : 16} className={pos === 0 ? "text-gold" : "text-gold/50"} />
                   <span className="mt-0.5 w-full truncate text-center font-kufi text-xs font-bold text-plum-800">
                     {e.name.split(" ")[0]}
                   </span>
@@ -211,10 +210,10 @@ export function RaceBoard({
                     style={{
                       background:
                         pos === 0
-                          ? "linear-gradient(135deg,#b7973f,#8a6d3b)"
+                          ? "linear-gradient(140deg,#3b2531,#7d5a6c)"
                           : pos === 1
-                            ? "var(--podium-2, #e5e0d5)"
-                            : "var(--podium-3, #e8d5c4)",
+                            ? "var(--podium-2, #ead9b4)"
+                            : "var(--podium-3, #f3ead6)",
                     }}
                   >
                     <span className="font-kufi text-lg font-bold">
@@ -291,8 +290,8 @@ export function RaceBoard({
             <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2.5 text-center text-sm font-bold text-plum-800">
               ترتيبك: {ar(me.rank)}
               {me.rank === 1
-                ? " — الصدارة! حافظي عليها 👑"
-                : ` — ${facesLabel(me.faces)} حفظاً هذه الفترة، واصلي 💪`}
+                ? "، الصدارة! حافظي عليها"
+                : `، ${facesLabel(me.faces)} حفظاً هذه الفترة، واصلي`}
             </p>
           )}
         </>
@@ -323,7 +322,7 @@ export function RaceBoard({
                 className="flex items-center justify-between rounded-xl bg-cream px-3 py-2 text-sm font-bold"
               >
                 <span className="text-plum-800">
-                  {r.icon} {r.label}
+                  {r.label}
                 </span>
                 <span className="text-plum-700">+{ar(r.pts)}</span>
               </div>
@@ -413,18 +412,18 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
     <div>
       <div
         className="mb-4 rounded-3xl px-5 py-5 text-center text-white"
-        style={{ background: "radial-gradient(ellipse at 50% 0%,#6c4566,#2b1a2c)" }}
+        style={{ background: "linear-gradient(140deg,#3b2531,#7d5a6c)" }}
       >
         <p className="text-4xl">🌟</p>
-        <p className="mt-1 font-kufi text-2xl font-bold text-amber-200">الماهرات</p>
+        <p className="mt-1 font-kufi text-2xl font-bold text-[#e6cf9a]">الماهرات</p>
         <p className="mt-1 font-kufi text-sm text-white/85">«الماهر بالقرآن مع السفرة الكرام البررة»</p>
         {myId && !loading && (
           <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-sm font-bold">
             {mine
-              ? `نجومكِ${period === "term" ? " هذا الفصل" : ""}: ${"⭐".repeat(Math.min(mine.stars, 10))}${mine.stars > 10 ? ` (${ar(mine.stars)})` : ""} — أنتِ من الماهرات 🌟`
+              ? `نجومكِ${period === "term" ? " هذا الفصل" : ""}: ${"★".repeat(Math.min(mine.stars, 10))}${mine.stars > 10 ? ` (${ar(mine.stars)})` : ""}، أنتِ من الماهرات`
               : term.over && period === "term"
-                ? "لم تنالي نجمة هذا الفصل، والفصل القادم فرصة جديدة بإذن الله 🌸"
-                : "لم تنالي نجمة بعد — أتقني حفظكِ وستلمع نجمتكِ قريباً بإذن الله 🌸"}
+                ? "لم تنالي نجمة هذا الفصل، والفصل القادم فرصة جديدة بإذن الله"
+                : "لم تنالي نجمة بعد، أتقني حفظكِ وستلمع نجمتكِ قريباً بإذن الله"}
           </p>
         )}
         {term.over && period === "term" && (
@@ -465,18 +464,18 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
         <p className="py-8 text-center text-sm font-bold text-silver-600">جاري التحميل…</p>
       ) : list.length === 0 ? (
         <div className="card rounded-2xl p-8 text-center">
-          <p className="text-3xl">✨</p>
+          <Icon name="star" size={34} className="mx-auto text-gold" />
           <p className="mt-2 font-kufi font-bold text-plum-800">لم تُمنح نجوم بعد</p>
           <p className="mt-1 text-sm text-silver-600">
-            تمنح المعلّمة نجمة «ماهرة» لمن أتقنت في اللقاء — كوني أولى الماهرات 🌟
+            تمنح المعلّمة نجمة «ماهرة» لمن أتقنت في اللقاء، كوني أولى الماهرات
           </p>
         </div>
       ) : (
         <div className="grid gap-3">
           {groups.map((g) => (
             <div key={g.n} className="card rounded-2xl p-3.5">
-              <p className="mb-2 font-kufi text-base font-bold text-amber-700">
-                {"⭐".repeat(Math.min(g.n, 10))}
+              <p className="mb-2 font-kufi text-base font-bold tracking-wider text-gold">
+                {"★".repeat(Math.min(g.n, 10))}
                 <span className="ms-1 text-sm text-silver-600">
                   {g.n === 1 ? "نجمة" : g.n === 2 ? "نجمتان" : `${ar(g.n)} نجوم`}
                 </span>
@@ -486,7 +485,7 @@ export function StarsBoard({ myId, defaultHalaqa }: { myId?: string | null; defa
                   <span
                     key={e.studentId}
                     className={`rounded-full px-3 py-1 text-sm font-bold ${
-                      e.studentId === myId ? "bg-amber-400 text-white" : "bg-amber-50 text-amber-900"
+                      e.studentId === myId ? "bg-plum-600 text-white" : "bg-gold/15 text-plum-800"
                     }`}
                     title={e.halaqaLabel}
                   >
