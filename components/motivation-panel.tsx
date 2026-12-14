@@ -264,6 +264,9 @@ export function MotivationPanel({
   const firstName = student.name.split(" ")[0];
   const stars = recitations.filter((r) => r.studentId === student.id && r.star).length;
 
+  // انتهى الفصل (لا لقاء قادم): لا نذكر للطالبة كم تأخّرت، لا في الحفظ ولا في المراجعة
+  const termOver = !!schedule && p.termSessionsLeft === 0;
+
   // 💬 رسالة اليوم: أهم ما تحتاج سماعه الآن (رسالة واحدة واضحة)
   const msg: { title: string; body: string } =
     p.pagesToJuzEnd === 0
@@ -275,12 +278,14 @@ export function MotivationPanel({
           }
         : p.expectedPage > 0 && p.aheadPages > 0
           ? { title: `متقدّمة ${byFaces(p.aheadPages)} عن خطتكِ!`, body: `أحسنتِ يا ${firstName}، باقي ${facesPlain(p.pagesToJuzEnd)} لإتمام ${jl}` }
-          : p.expectedPage > 0 && p.aheadPages < 0
+          : p.expectedPage > 0 && p.aheadPages < 0 && !termOver
             ? {
                 title: `أضيفي ${facesAcc(-p.aheadPages)} وتعودين للمقدّمة`,
                 body: p.sessionsToJuzEndBoost < p.sessionsToJuzEnd ? `ولو زدتِ وجهين كل لقاء تختمين ${jl} في ${meetingsLabel(p.sessionsToJuzEndBoost)}` : `باقي ${facesPlain(p.pagesToJuzEnd)} لإتمام ${jl}`,
               }
-            : {
+            : termOver
+              ? { title: "بارك الله في سعيكِ هذا الفصل", body: `باقي ${facesPlain(p.pagesToJuzEnd)} لإتمام ${jl}، وكل وجه حفظتِه باقٍ لكِ بإذن الله` }
+              : {
                 title: "أنتِ على الخطة تماماً، واصلي!",
                 body: `باقي ${facesPlain(p.pagesToJuzEnd)} لإتمام ${jl}، يكفيكِ ${meetingsLabel(p.sessionsToJuzEnd)}`,
               };
@@ -334,9 +339,9 @@ export function MotivationPanel({
       <div className="card mt-3 rounded-2xl px-4 py-3 text-center">
         <p className="font-kufi text-sm font-bold leading-snug text-plum-800">{msg.title}</p>
         <p className="mt-1 text-xs leading-relaxed text-silver-600">{msg.body}</p>
-        {(p.hasMurPlan || p.termSessionsLeft > 0) && (
+        {((p.hasMurPlan && !(termOver && p.aheadMurPages < 0)) || p.termSessionsLeft > 0) && (
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-            {p.hasMurPlan && (
+            {p.hasMurPlan && !(termOver && p.aheadMurPages < 0) && (
               <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-[11px] font-bold text-plum-700">
                 المراجعة:{" "}
                 {p.aheadMurPages > 0 ? `متقدّمة ${byFaces(p.aheadMurPages)}` : p.aheadMurPages === 0 ? "على الخطة" : `متأخّرة ${byFaces(-p.aheadMurPages)}`}
