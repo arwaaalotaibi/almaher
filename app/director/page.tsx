@@ -336,7 +336,6 @@ function DirectorInner() {
           <div className="overflow-hidden rounded-2xl border border-cream-dark">
             {raceList.map((e, i) => {
               const r = rows.find((x) => x.s.id === e.studentId);
-              const medal = e.rank === 1 ? "🥇" : e.rank === 2 ? "🥈" : e.rank === 3 ? "🥉" : ar(e.rank);
               return (
                 <button
                   key={e.studentId}
@@ -344,7 +343,7 @@ function DirectorInner() {
                   onClick={() => r && open(r.s)}
                   className={`flex w-full items-center gap-2 px-3 py-2 text-start ${i % 2 ? "bg-cream/40" : "bg-white"} ${e.rank <= 3 ? "font-bold" : ""}`}
                 >
-                  <span className="w-7 shrink-0 text-center text-sm">{medal}</span>
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${e.rank === 1 ? "bg-plum-600 text-white" : e.rank <= 3 ? "bg-gold/25 text-plum-800" : "bg-cream text-plum-700"}`}>{ar(e.rank)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-plum-800">{e.name}</span>
                     {!halaqaId && <span className="block text-[10px] font-normal text-silver-600">{e.halaqaLabel}</span>}

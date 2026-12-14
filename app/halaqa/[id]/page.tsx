@@ -36,7 +36,6 @@ import {
   NameBox,
   PageHeader,
   PrimaryBtn,
-  Ribbon,
   Sheet,
   useHydrated,
 } from "@/components/ui";
@@ -235,7 +234,6 @@ function HalaqaInner({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="mx-auto max-w-2xl px-4 pb-28 pt-8">
       <PageHeader title={halaqa.mosque} back="/" />
-      <Ribbon className="mb-1">حلقات {halaqa.mosque}</Ribbon>
       {halaqa.day && (
         <p className="mb-4 mt-2 text-center">
           <span className="rounded-lg bg-plum-800 px-4 py-1 font-kufi text-sm font-semibold text-white">
