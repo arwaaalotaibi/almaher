@@ -10,6 +10,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { useRole } from "@/components/auth-gate";
 import { TeacherHome } from "@/components/teacher-home";
 import { StudentHome } from "@/components/student-home";
+import { AccessSearch } from "@/components/access-search";
 
 export default function Home() {
   const role = useRole();
@@ -89,6 +90,9 @@ export default function Home() {
           {hydrated ? `${halaqas.length === 1 ? "حلقة واحدة" : halaqas.length === 2 ? "حلقتان" : `${ar(halaqas.length)} ${halaqas.length <= 10 ? "حلقات" : "حلقة"}`}، ${studentCountLabel(students.length)}` : "…"}
         </span>
       </div>
+
+      {/* بحث سريع عن رمز دخول طالبة أو معلّمة */}
+      {hydrated && <AccessSearch />}
 
       {/* الحلقات */}
       <GoldHeading>الحلقات</GoldHeading>
