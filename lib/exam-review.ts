@@ -81,7 +81,32 @@ export interface ReviewState {
   notes?: ReviewNote[];
   /** 🎲 عدّاد «اختبري نفسكِ» (لا يُعرض للطالبة): اختبارات أتمّتها · أسئلة أجابتها · يوم آخر اختبار */
   qz?: { n: number; q: number; d: string };
+  /** 📿 ختمات المراجعة التي أتمّتها (الأقدم أولاً) */
+  kh?: Khatma[];
+  /** يوم بدء الختمة الحالية */
+  ks?: string;
+  /** حُسبت الختمة الحالية (فلا تُحسب مرتين إن تراجعت عن موضع ثم أعادته) */
+  kc?: boolean;
+  /** ما رُوجع في الختمات السابقة: يبقى ليُعرف «آخر مراجعة» لكل سورة بعد بدء ختمة جديدة */
+  prev?: Interval[];
+  /** «سوري»: تقسيم السور الطويلة (الافتراضي حزب) وترتيب العرض (الافتراضي ترتيب المصحف) */
+  su?: SurahUnit;
+  so?: "m" | "h";
 }
+/** ختمة مراجعة: يوم إتمامها، ويوم بدئها إن عُرف، وأوجهها */
+export interface Khatma {
+  d: string;
+  s?: string;
+  f: number;
+}
+export type SurahUnit = "s" | "juz" | "hizb" | "rub" | "face";
+export const SURAH_UNITS: { key: SurahUnit; label: string }[] = [
+  { key: "s", label: "السورة كاملة" },
+  { key: "juz", label: "جزء" },
+  { key: "hizb", label: "حزب" },
+  { key: "rub", label: "ربع" },
+  { key: "face", label: "وجه" },
+];
 
 export type NoteType = "forget" | "similar" | "tashkeel" | "link";
 export const NOTE_TYPES: { key: NoteType; icon: string; label: string }[] = [
@@ -1169,7 +1194,9 @@ export function cutAt(lo: number, hi: number, k: number, mode: RMode): number {
    فمراجعة الموضع مرتين لا تُضاعَف، والتراجع عنه يُنقصه تماماً. */
 export function todayFaces(st: ReviewState, today: string): number {
   let t = 0;
-  for (const e of st.done) {
+  // بعد بدء ختمة جديدة في اليوم نفسه: ما رُوجع اليوم في الختمة السابقة يبقى محسوباً
+  const src = st.m && Array.isArray(st.prev) && st.prev.some((e) => e && e.d === today) ? lastIntervals(st, st.m) : st.done;
+  for (const e of src) {
     if (e.d !== today || !okPos(e.a) || !okPos(e.b)) continue;
     const mode: RMode = st.m ?? (e.a.surah > e.b.surah ? "surahDesc" : "asc");
     if (pidx(e.b, mode) < pidx(e.a, mode)) continue;
@@ -1241,4 +1268,178 @@ export function scopeSurahs(sc: ReviewScope): number[] {
 export function agoLabel(iso: string, today: string): string {
   const n = daysBetween(iso, today);
   return n <= 0 ? "اليوم" : n === 1 ? "أمس" : n === 2 ? "قبل يومين" : n <= 10 ? `قبل ${ar(n)} أيام` : `قبل ${ar(n)} يوماً`;
+}
+
+/* ================== 📿 ختمة المراجعة و«سوري» ================== */
+const isoOk = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+export const khatmas = (st: Pick<ReviewState, "kh">): Khatma[] =>
+  Array.isArray(st.kh) ? st.kh.filter((k) => !!k && isoOk(k.d) && Number.isFinite(k.f)) : [];
+
+const ORD = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"];
+/** «الختمة الثالثة» · «الختمة ١٢» */
+export const khatmaName = (n: number): string => (n >= 1 && n <= 10 ? `الدورة ${ORD[n - 1]}` : `الدورة ${ar(n)}`);
+export function khatmaCount(n: number): string {
+  return n === 1 ? "دورة واحدة" : n === 2 ? "دورتان" : n <= 10 ? `${ar(n)} دورات` : `${ar(n)} دورة`;
+}
+/** أيام الختمة (من يوم بدئها إلى يوم إتمامها، شاملةً الطرفين) — صفر إن لم يُعرف بدؤها */
+export const khatmaDays = (k: Khatma): number => (isoOk(k.s) && k.s <= k.d ? daysBetween(k.s, k.d) + 1 : 0);
+
+/** كل ما رُوجع: الختمات السابقة ثم الحالية (الأحدث يقصّ الأقدم)، بلا تراكب، والمتجاور المتطابق مدموج */
+export function lastIntervals(st: Pick<ReviewState, "done" | "prev" | "m">, mode: RMode): Interval[] {
+  if (st.m && st.m !== mode) return [];
+  const ok = (e: Interval) => !!e && okPos(e.a) && okPos(e.b) && isoOk(e.d) && pidx(e.b, mode) >= pidx(e.a, mode);
+  let all: Interval[] = [];
+  for (const e of Array.isArray(st.prev) ? st.prev : []) if (ok(e)) all = addInterval(all, e, mode);
+  for (const e of Array.isArray(st.done) ? st.done : []) if (ok(e)) all = addInterval(all, e, mode);
+  const out: Interval[] = [];
+  for (const e of all) {
+    const p = out[out.length - 1];
+    if (p && p.d === e.d && p.r === e.r && pidx(p.b, mode) + 1 === pidx(e.a, mode)) out[out.length - 1] = { ...p, b: e.b };
+    else out.push(e);
+  }
+  return out;
+}
+
+/** إتمام الختمة الحالية: تُضاف إلى ختماتها مرة واحدة. d: يوم الإتمام · known: يوم البدء معروف */
+export function closeKhatma(st: ReviewState, totalFaces: number, d: string, withStart = true): ReviewState {
+  if (st.kc) return st;
+  const first = st.done.map((e) => e.d).filter(isoOk).sort()[0];
+  const s = withStart ? (isoOk(st.ks) && st.ks <= d ? st.ks : first && first <= d ? first : undefined) : undefined;
+  const k: Khatma = { d, f: Math.round(totalFaces * 4) / 4, ...(s ? { s } : {}) };
+  return { ...st, kc: true, kh: [...khatmas(st), k].slice(-300) };
+}
+
+/** بدء ختمة جديدة: ما رُوجع ينتقل إلى السابق (فتبقى تواريخه)، وتبدأ الخريطة فارغة */
+export function startKhatma(st: ReviewState, mode: RMode, today: string, opt: { rev?: boolean; keepPrio?: boolean } = {}): ReviewState {
+  return {
+    ...st,
+    u: Date.now(),
+    prev: lastIntervals(st, mode).slice(0, 2000),
+    done: [],
+    prio: opt.keepPrio && Array.isArray(st.prio) ? st.prio : [],
+    rev: opt.rev ?? st.rev,
+    cel: false,
+    kc: false,
+    ks: today,
+  };
+}
+
+/** قطعة في «سوري»: سورة كاملة أو جزء منها */
+export interface SurahPiece {
+  key: string;
+  surah: number;
+  from: Pos;
+  to: Pos;
+  lo: number;
+  hi: number;
+  faces: number;
+  label: string;
+  state: "new" | "part" | "done";
+  /** done: أقدم ما فيها (يوم اكتملت مراجعتها كلها آخر مرة) · part: أحدث ما رُوجع منها */
+  last?: string;
+  rating?: Rating;
+  /** g: ضمن وقتها · y: قرب وقتها أو ناقصة · r: تأخرت · z: لم تُراجَع */
+  tone: "g" | "y" | "r" | "z";
+}
+export interface SurahRow extends SurahPiece {
+  parts: SurahPiece[]; // فارغة إن كانت السورة قطعة واحدة
+}
+/** بعد كم يوم يتغيّر لون السورة */
+export const FRESH_DAYS = 7;
+export const LATE_DAYS = 14;
+
+const rubIdx = (p: Pos): number => {
+  let r = 0;
+  for (let i = 0; i < RUB_STARTS.length; i++) {
+    const [s, a] = RUB_STARTS[i];
+    if (s < p.surah || (s === p.surah && a <= p.ayah)) r = i;
+    else break;
+  }
+  return r;
+};
+/** آيات تبدأ عندها قطعة جديدة داخل السورة (بعد الآية a1 وحتى a2) */
+function cutsIn(surah: number, a1: number, a2: number, unit: SurahUnit): number[] {
+  if (unit === "s") return [];
+  if (unit === "face") {
+    const out: number[] = [];
+    let p = pageOf(surah, a1);
+    for (let a = a1 + 1; a <= a2; a++) {
+      const q = pageOf(surah, a);
+      if (q !== p) out.push(a);
+      p = q;
+    }
+    return out;
+  }
+  const k = unit === "juz" ? 8 : unit === "hizb" ? 4 : 1;
+  const out: number[] = [];
+  for (let i = 0; i < RUB_STARTS.length; i += k) {
+    const [s, a] = RUB_STARTS[i];
+    if (s === surah && a > a1 && a <= a2) out.push(a);
+  }
+  return out;
+}
+function partLabel(from: Pos, to: Pos, unit: SurahUnit): string {
+  const range = from.ayah === to.ayah ? `آية ${ar(from.ayah)}` : `من آية ${ar(from.ayah)} إلى ${ar(to.ayah)}`;
+  if (unit === "juz") return `الجزء ${ar(Math.floor(rubIdx(from) / 8) + 1)}، ${range}`;
+  if (unit === "hizb") return `الحزب ${ar(Math.floor(rubIdx(from) / 4) + 1)}، ${range}`;
+  if (unit === "face") return `الوجه ${ar(pageOf(from.surah, from.ayah))}، ${range}`;
+  return range;
+}
+
+/** «سوري»: كل سورة في المقرر (أو ما في المقرر منها)، مقسّمةً كما اختارت، وآخر مراجعة لكل قطعة.
+    order "m": ترتيب المصحف · "h": ترتيب مسار حفظها */
+export function surahRows(R: Resolved, st: ReviewState, today: string, unit: SurahUnit = "hizb", order: "m" | "h" = "m"): SurahRow[] {
+  if (!R.scope) return [];
+  const mode = R.mode;
+  const S = pidx(R.scope.from, mode);
+  const E = pidx(R.scope.to, mode);
+  if (E < S) return [];
+  const all = lastIntervals(st, mode).map((e) => ({ lo: pidx(e.a, mode), hi: pidx(e.b, mode), d: e.d, r: e.r }));
+  const piece = (surah: number, a: number, b: number, label: string, key: string): SurahPiece => {
+    const from = { surah, ayah: a };
+    const to = { surah, ayah: b };
+    const lo = pidx(from, mode);
+    const hi = pidx(to, mode);
+    let covered = 0;
+    let minD = "";
+    let maxD = "";
+    let rating: Rating | undefined;
+    for (const e of all) {
+      const x = Math.max(lo, e.lo);
+      const y = Math.min(hi, e.hi);
+      if (y < x) continue;
+      covered += y - x + 1;
+      if (!minD || e.d < minD) minD = e.d;
+      if (!maxD || e.d > maxD) maxD = e.d;
+      if (!rating || WORSE[e.r] < WORSE[rating]) rating = e.r;
+    }
+    const total = hi - lo + 1;
+    const state: SurahPiece["state"] = covered <= 0 ? "new" : covered >= total ? "done" : "part";
+    const last = state === "done" ? minD : state === "part" ? maxD : undefined;
+    const days = last ? Math.max(0, daysBetween(last, today)) : 0;
+    const tone: SurahPiece["tone"] = state === "new" ? "z" : state === "part" ? "y" : days <= FRESH_DAYS ? "g" : days <= LATE_DAYS ? "y" : "r";
+    return { key, surah, from, to, lo, hi, faces: Math.max(0.25, Math.round(rangeFaces(from, to, mode) * 4) / 4), label, state, last, rating, tone };
+  };
+  const rows: SurahRow[] = [];
+  const step = mode === "asc" ? 1 : -1;
+  for (let su = R.scope.from.surah; mode === "asc" ? su <= R.scope.to.surah : su >= R.scope.to.surah; su += step) {
+    if (su < 1 || su > 114) break;
+    const a1 = su === R.scope.from.surah ? R.scope.from.ayah : 1;
+    const a2 = su === R.scope.to.surah ? Math.min(R.scope.to.ayah, lastAyah(su)) : lastAyah(su);
+    if (a2 < a1) continue;
+    const wholeSurah = a1 === 1 && a2 >= lastAyah(su);
+    const name = wholeSurah ? surahName(su) : `${surahName(su)} (${ar(a1)} إلى ${ar(a2)})`;
+    const cuts = cutsIn(su, a1, a2, unit);
+    const row = piece(su, a1, a2, name, `s${su}`);
+    const parts: SurahPiece[] = [];
+    if (cuts.length) {
+      const starts = [a1, ...cuts];
+      starts.forEach((a, i) => {
+        const b = i + 1 < starts.length ? starts[i + 1] - 1 : a2;
+        parts.push(piece(su, a, b, partLabel({ surah: su, ayah: a }, { surah: su, ayah: b }, unit), `s${su}-${a}`));
+      });
+    }
+    rows.push({ ...row, parts });
+  }
+  return order === "m" ? rows.sort((x, y) => x.surah - y.surah) : rows;
 }

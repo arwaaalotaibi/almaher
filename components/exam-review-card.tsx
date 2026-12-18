@@ -8,6 +8,14 @@ import { SURAHS, SURAH_AYAHS } from "@/lib/surahs";
 import { rangeFaces } from "@/lib/faces";
 import {
   MAP_UNITS,
+  SURAH_UNITS,
+  closeKhatma,
+  khatmaCount,
+  khatmaDays,
+  khatmaName,
+  khatmas,
+  startKhatma,
+  surahRows,
   NOTES_PRINT_KEY,
   NOTE_TYPES,
   addNote,
@@ -74,6 +82,8 @@ import {
   type ReviewScope,
   type ReviewState,
   type SegStatus,
+  type SurahPiece,
+  type SurahUnit,
 } from "@/lib/exam-review";
 import { RECITERS, audioUrl, audioUrlFallback, fetchWardAyahs, type ReciterId, type WardAyah } from "@/lib/quran-audio";
 import { surahName } from "@/lib/mushaf";
@@ -195,7 +205,9 @@ export function useReviewBrief(
       : exam === today
         ? "اليوم اختباركِ"
         : goal <= 0
-          ? `${ar(R.pct)}٪ من مقرركِ`
+          ? khatmas(review).length
+            ? `${khatmaCount(khatmas(review).length)}، ${ar(R.pct)}٪ من التالية`
+            : `${ar(R.pct)}٪ من مقرركِ`
           : doneF >= goal - 0.01
             ? "أتممتِ هدف اليوم"
             : `هدف اليوم ${facesOf(goal)}`;
@@ -259,6 +271,10 @@ export function ExamReviewCard({
   const [praise, setPraise] = useState("");
   const [customOpen, setCustomOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  // 📿 ختمة المراجعة و«سوري»
+  const [suwarOpen, setSuwarOpen] = useState(false);
+  const [khOpen, setKhOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -327,9 +343,15 @@ export function ExamReviewCard({
   // 🌟 أول مرة يكتمل فيها المقرر: احتفال (ويُسجَّل كي لا يتكرر)
   const allDone = !!R?.firstPassDone && !!review?.started;
   useEffect(() => {
-    if (allDone && review && !review.cel) {
+    if (!allDone || !review || !R || !today) return;
+    if (!review.cel) {
+      // 📿 تُحسب ختمة مراجعة (مرة واحدة لكل مرور)
       setCelebrate(true);
-      save({ ...review, cel: true });
+      save(closeKhatma({ ...review, cel: true }, R.totalFaces, today));
+    } else if (!review.kc) {
+      // أتمّت مقررها قبل وجود عدّاد الختمات: تُحسب لها واحدة بيوم آخر ما راجعته، بلا احتفال
+      const last = review.done.map((e) => e.d).filter(Boolean).sort().pop() ?? today;
+      save(closeKhatma(review, R.totalFaces, last <= today ? last : today, false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allDone]);
@@ -364,10 +386,13 @@ export function ExamReviewCard({
       </div>
     </div>
   ) : null;
-  /* 🔄 مراجعة جديدة: يُمحى ما رُوجع لتبدأ مقررها من أوله، ويبقى دفتر أخطائها وترتيبها */
-  const restart = () => {
-    if (!window.confirm("تبدئين مراجعة مقرركِ من جديد؟ يُمحى ما علّمتِه مُراجَعاً، ويبقى دفتر أخطائكِ وترتيبكِ.")) return;
-    save({ ...review, done: [], prio: [], cel: false });
+  /* 📿 ختمة جديدة: الخريطة تبدأ فارغة، وتواريخ ما رُوجع تبقى في «سوري»، ويبقى دفتر أخطائها */
+  const kh = khatmas(review);
+  const begin = (opt: { rev?: boolean; keepPrio?: boolean }, thenSetup = false) => {
+    save(startKhatma(review, R.mode, today, opt));
+    setStartOpen(false);
+    setCelebrate(false);
+    if (thenSetup) setSetupOpen(true);
   };
   const beforeTxt = dueInfo?.own ? "قبل موعدكِ" : "قبل الاختبار";
   const pill = examDay ? "اليوم اختباركِ" : noDue ? "بلا موعد" : `باقي ${dayText(left)}`;
@@ -720,6 +745,18 @@ export function ExamReviewCard({
         )}
       </div>
 
+      {R.segs.length > 0 && (
+        <button type="button" onClick={() => setKhOpen(true)} className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-white px-4 py-3 text-start transition active:scale-[0.99]">
+          <span className="min-w-0">
+            <span className="block text-[11px] font-bold text-gold">دورة المراجعة</span>
+            <span className="block font-kufi text-sm font-bold text-plum-800">
+              {review.kc && R.firstPassDone ? `أتممتِ ${khatmaName(Math.max(1, kh.length))}` : `${khatmaName(kh.length + 1)}: بقي لكِ ${facesOf(R.leftFaces)}`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full border border-gold/50 bg-amber-50 px-3 py-1 font-kufi text-xs font-bold text-amber-800">{kh.length ? khatmaCount(kh.length) : "دوراتي"}</span>
+        </button>
+      )}
+
       {offerBox}
       <p className={`mb-2 rounded-xl px-3 py-2 text-center text-xs font-bold leading-relaxed ${hintCls}`}>{hint.text}</p>
       {praise && <p className="mb-2 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">{praise}</p>}
@@ -748,6 +785,7 @@ export function ExamReviewCard({
 
       {(
         [
+          ...(R.segs.length > 0 ? [{ icon: "reading" as IconName, label: "سوري", sub: "كل سورة ومتى راجعتِها آخر مرة", on: () => setSuwarOpen(true) }] : []),
           ...(R.segs.length > 0 ? [{ icon: "map" as IconName, label: "خريطة مقرري", sub: "ما راجعتِه وما بقي", on: () => setMapOpen((v) => !v), open: mapOpen }] : []),
           { icon: "plan" as IconName, label: noDue ? "حدّدي موعدي" : "جدولي وموعدي", sub: noDue ? "تاريخ تنتهين فيه، وجدول يومي إليه" : "أوجه كل يوم", on: () => (noDue ? setSetupOpen(true) : setPlanOpen(true)) },
           ...(R.segs.length > 0 ? [{ icon: "edit" as IconName, label: "راجعتُ موضعاً آخر", sub: "سجّلي ما راجعتِه خارج ترتيبكِ", on: () => setCustomOpen(true) }] : []),
@@ -853,8 +891,8 @@ export function ExamReviewCard({
         )}
         <HelpLink onClick={() => setHelpOpen(true)} />
         {R.intervals.length > 0 && (
-          <button type="button" onClick={restart} className="mx-auto mt-2 block text-[11px] font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
-            ابدئي مراجعة جديدة من أول مقرركِ
+          <button type="button" onClick={() => setStartOpen(true)} className="mx-auto mt-2 block text-[11px] font-bold text-silver-600 underline decoration-cream-dark underline-offset-4">
+            ابدئي دورة جديدة
           </button>
         )}
       </div>
@@ -863,21 +901,137 @@ export function ExamReviewCard({
       {planOpen && <PlanSheet plan={plan} mode={mode} today={today} doneToday={doneOn(R, today)} doneFaces={doneF} onClose={() => setPlanOpen(false)} />}
       {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
 
-      {/* 🌟 إتمام المقرر */}
-      <Sheet open={celebrate} onClose={() => setCelebrate(false)}>
-        <div className="pb-2 text-center">
-          <p className="text-6xl">🌟</p>
-          <p className="mt-3 font-kufi text-2xl font-bold text-plum-800">أتممتِ مقرركِ كاملاً!</p>
-          <p className="mt-2 text-sm leading-relaxed text-plum-700">ما شاء الله تبارك الله. راجعتِ {facesOf(Math.round(R.totalFaces * 4) / 4)}.</p>
-          <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold leading-relaxed text-emerald-800">
-            {weak ? `بقي ${facesOf(weak)} للتقوية${noDue ? "" : ` ${beforeTxt}`}، وهي أول ما يظهر لكِ` : `وكله متقن! مرّي عليه مرة أخرى${noDue ? "" : ` ${beforeTxt}`} ليثبت`}
-          </p>
-          <p className="mt-3 text-sm text-plum-700">ثبّت الله القرآن في صدركِ 🤍</p>
-          <PrimaryBtn className="mt-4" onClick={() => setCelebrate(false)}>
-            الحمد لله
-          </PrimaryBtn>
+      {/* 📿 إتمام ختمة المراجعة */}
+      {celebrate &&
+        (() => {
+          const n = Math.max(1, kh.length);
+          const lastK = kh[kh.length - 1];
+          const d1 = lastK ? khatmaDays(lastK) : 0;
+          const d0 = kh.length > 1 ? khatmaDays(kh[kh.length - 2]) : 0;
+          return (
+            <div className="fixed inset-0 z-[70] flex flex-col items-center overflow-y-auto px-7 pb-6 pt-10 text-center text-white" style={{ background: "linear-gradient(160deg,#3b2531,#7d5a6c)" }}>
+              <p className="mt-auto text-sm font-bold text-[#e6cf9a]">ما شاء الله، تبارك الله</p>
+              <div className="mt-5 w-full max-w-xs rounded-b-3xl rounded-t-[150px] border-2 border-gold bg-white px-5 pb-7 pt-12 text-plum-800 shadow-xl">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.png" alt="" className="mx-auto h-14 w-auto" />
+                <p className="mt-3 text-xs font-bold text-gold">أتممتِ</p>
+                <p className="font-kufi text-2xl font-bold leading-relaxed">دورة المراجعة</p>
+                <p className="font-kufi text-2xl font-bold leading-relaxed">{khatmaName(n).replace("الدورة ", "")}</p>
+                <span className="my-3 flex items-center justify-center gap-2 text-gold">
+                  <i className="h-px w-12 bg-gold/50" />
+                  <Icon name="star" size={12} />
+                  <i className="h-px w-12 bg-gold/50" />
+                </span>
+                <p className="text-sm text-plum-700">راجعتِ محفوظكِ كاملاً</p>
+                <p className="mt-1 font-kufi text-base font-bold">
+                  {facesOf(Math.round(R.totalFaces * 4) / 4)}
+                  {d1 > 0 ? ` في ${dayText(d1)}` : ""}
+                </p>
+                {d1 > 0 && d0 > d1 && <p className="mt-3 text-xs font-bold text-emerald-700">أسرع من دورتكِ السابقة، فرق {dayText(d0 - d1)}</p>}
+                {weak > 0 && <p className="mt-3 text-xs leading-relaxed text-silver-600">فيها {facesOf(weak)} قيّمتِها دون «متقن»، تعود لكِ أولاً في الدورة التالية</p>}
+                <p className="mt-3 text-xs text-plum-700">ثبّت الله القرآن في صدركِ</p>
+              </div>
+              <button type="button" onClick={() => setStartOpen(true)} className="mt-6 w-full max-w-xs rounded-full bg-gold py-3 font-kufi text-base font-bold text-plum-900 transition active:scale-95">
+                ابدئي {khatmaName(n + 1)}
+              </button>
+              <button type="button" onClick={() => setCelebrate(false)} className="mb-auto mt-3 text-sm font-bold text-white/80">
+                ليس الآن
+              </button>
+            </div>
+          );
+        })()}
+
+      {/* 📿 ختماتي */}
+      <Sheet open={khOpen} onClose={() => setKhOpen(false)} title="دوراتي">
+        <div>
+          {kh.length === 0 ? (
+            <p className="rounded-2xl bg-cream px-4 py-4 text-center text-sm leading-relaxed text-plum-700">حين تراجعين محفوظكِ كله مرة كاملة تُحسب لكِ دورة مراجعة، وتُحفظ هنا بتاريخها.</p>
+          ) : (
+            <div className="grid gap-2">
+              {kh
+                .map((k, i) => ({ k, n: i + 1 }))
+                .reverse()
+                .map(({ k, n }) => (
+                  <div key={n} className="flex items-center gap-3 rounded-2xl border border-gold/30 bg-white px-3 py-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold bg-amber-50 font-kufi text-base font-bold text-amber-800">{ar(n)}</span>
+                    <span className="min-w-0">
+                      <span className="block font-kufi text-sm font-bold text-plum-800">{khatmaName(n)}</span>
+                      <span className="block text-[11px] text-silver-600">
+                        أتممتِها {dateLabel(k.d)}
+                        {khatmaDays(k) > 0 ? `، في ${dayText(khatmaDays(k))}` : ""}، {facesOf(k.f)}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )}
+          {!(review.kc && R.firstPassDone) && R.segs.length > 0 && (
+            <p className="mt-3 rounded-xl bg-plum-50 px-3 py-2 text-center text-xs font-bold text-plum-700">
+              {khatmaName(kh.length + 1)}: راجعتِ {facesOf(Math.round((R.totalFaces - R.leftFaces) * 4) / 4)} من {facesOf(Math.round(R.totalFaces * 4) / 4)}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setKhOpen(false);
+              setStartOpen(true);
+            }}
+            className="mx-auto mt-4 block text-xs font-bold text-plum-700 underline decoration-plum-200 underline-offset-4"
+          >
+            ابدئي دورة جديدة
+          </button>
         </div>
       </Sheet>
+
+      {/* 📿 من أين تبدأ الختمة الجديدة */}
+      {startOpen && (
+        <div className="relative z-[80]">
+          <Sheet open onClose={() => setStartOpen(false)} title="دورة جديدة">
+            <div>
+              {!(review.kc && R.firstPassDone) && R.intervals.length > 0 && (
+                <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-center text-xs font-bold leading-relaxed text-amber-800">لم تُتمّي دورتكِ الحالية بعد. إن بدأتِ من جديد فلن تُحسب.</p>
+              )}
+              <p className="text-center font-kufi text-sm font-bold text-plum-800">من أين تبدئين؟</p>
+              <div className="mt-3 grid gap-2">
+                {(
+                  [
+                    { t: "من بداية مقرري", d: R.scope ? surahName(R.scope.from.surah) : "", on: () => begin({ rev: false }) },
+                    { t: "من نهاية مقرري", d: R.scope ? `${surahName(R.scope.to.surah)}، الأقرب حفظاً` : "", on: () => begin({ rev: true }) },
+                    { t: "كما في دورتي السابقة", d: "بالترتيب نفسه", on: () => begin({ keepPrio: true }) },
+                    { t: "أرتّب بنفسي", d: "أختار ما أبدأ به", on: () => begin({}, true) },
+                  ] as { t: string; d: string; on: () => void }[]
+                ).map((x) => (
+                  <button key={x.t} type="button" onClick={x.on} className="flex w-full items-center justify-between gap-3 rounded-2xl border border-gold/30 bg-white px-4 py-3 text-start transition active:scale-[0.99]">
+                    <span>
+                      <span className="block font-kufi text-sm font-bold text-plum-800">{x.t}</span>
+                      {x.d && <span className="block text-[11px] text-silver-600">{x.d}</span>}
+                    </span>
+                    <Icon name="chev" size={17} className="shrink-0 text-gold" />
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">خريطتكِ تبدأ فارغة، وتواريخ مراجعتكِ السابقة تبقى في «سوري»، ويبقى دفتر أخطائكِ.</p>
+            </div>
+          </Sheet>
+        </div>
+      )}
+
+      {suwarOpen && (
+        <SuwarSheet
+          R={R}
+          review={review}
+          today={today}
+          onClose={() => setSuwarOpen(false)}
+          onSet={(patch) => save({ ...review, ...patch })}
+          onListen={onListen}
+          onMark={(pc, rating) => {
+            const nx = markCustom(live.current ?? review, R, pc.from, pc.to, rating, today);
+            if (!nx) return;
+            save(nx);
+            say(rating);
+          }}
+        />
+      )}
 
       {/* تقييم مراجعة اليوم */}
       <Sheet open={!!pAct && !!next} onClose={() => setPAct(null)} title={pAct === "part" ? "وقفتُ قبل نهايتها" : "راجعتُها ✓"}>
@@ -1036,6 +1190,197 @@ export function ExamReviewCard({
         />
       )}
     </>
+  );
+}
+
+/* ================== 📖 سوري: كل سورة وآخر مراجعة لها ================== */
+const TONE_DOT: Record<SurahPiece["tone"], string> = { g: "bg-emerald-600", y: "bg-gold", r: "bg-red-600", z: "bg-cream-dark" };
+type SuwarFilter = "all" | "due" | "new";
+
+function SuwarSheet({
+  R,
+  review,
+  today,
+  onClose,
+  onSet,
+  onMark,
+  onListen,
+}: {
+  R: Resolved;
+  review: ReviewState;
+  today: string;
+  onClose: () => void;
+  onSet: (patch: Partial<ReviewState>) => void;
+  onMark: (pc: SurahPiece, rating: Rating) => void;
+  onListen?: (from: P2, to: P2) => void;
+}) {
+  const unit: SurahUnit = SURAH_UNITS.some((u) => u.key === review.su) ? (review.su as SurahUnit) : "hizb";
+  const order: "m" | "h" = review.so === "h" ? "h" : "m";
+  const [filter, setFilter] = useState<SuwarFilter>("all");
+  const [openRow, setOpenRow] = useState("");
+  const [pick, setPick] = useState<SurahPiece | null>(null);
+  const [rate, setRate] = useState(false);
+  const rows = useMemo(() => surahRows(R, review, today, unit, order), [R, review, today, unit, order]);
+  const isDue = (p: SurahPiece) => p.tone === "r" || (p.tone === "y" && p.state === "done");
+  const isNew = (p: SurahPiece) => p.state !== "done";
+  const match = (p: SurahPiece) => (filter === "due" ? isDue(p) : filter === "new" ? isNew(p) : true);
+  const shown = rows.filter((r) => (r.parts.length ? r.parts.some(match) : match(r)));
+  const inTime = rows.filter((r) => r.tone === "g").length;
+  const sub = (p: SurahPiece) =>
+    p.state === "new"
+      ? "لم تُراجَع بعد"
+      : p.state === "part"
+        ? `راجعتِ بعضها، آخره ${agoLabel(p.last ?? today, today)}`
+        : `آخر مراجعة ${agoLabel(p.last ?? today, today)}، ${RATE_LABEL[p.rating ?? "g"]}`;
+  const chip = (on: boolean) => `shrink-0 rounded-full px-3 py-1.5 font-kufi text-[11px] font-bold transition ${on ? "bg-plum-600 text-white" : "bg-cream text-plum-700"}`;
+  const close = () => {
+    setPick(null);
+    setRate(false);
+  };
+
+  return (
+    <FullSheet onClose={onClose} title="سوري" icon={<Icon name="reading" size={20} />}>
+      <div className="pb-10">
+        <div className="mb-3 rounded-2xl border border-gold/40 bg-white px-4 py-3 text-center">
+          <p className="font-kufi text-base font-bold text-plum-800">
+            {ar(inTime)} من {ar(rows.length)} {rows.length <= 10 && rows.length >= 3 ? "سور" : "سورة"} ضمن وقتها
+          </p>
+          <span className="mt-2 block h-2 overflow-hidden rounded-full bg-cream">
+            <i className="block h-full rounded-full bg-gold" style={{ width: `${rows.length ? Math.round((inTime / rows.length) * 100) : 0}%` }} />
+          </span>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] font-bold text-silver-600">
+            <span><span className="text-emerald-600">●</span> خلال أسبوع</span>
+            <span><span className="text-gold">●</span> إلى أسبوعين</span>
+            <span><span className="text-red-600">●</span> أكثر</span>
+            <span><span className="text-silver-500">●</span> لم تُراجَع</span>
+          </p>
+        </div>
+
+        <div className="mb-2 flex gap-1.5 overflow-x-auto">
+          {(
+            [
+              { k: "all", t: "الكل" },
+              { k: "due", t: "حان وقتها" },
+              { k: "new", t: "لم تكتمل" },
+            ] as { k: SuwarFilter; t: string }[]
+          ).map((f) => (
+            <button key={f.k} type="button" onClick={() => setFilter(f.k)} className={chip(filter === f.k)}>
+              {f.t}
+            </button>
+          ))}
+          {R.mode !== "asc" && (
+            <button type="button" onClick={() => onSet({ so: order === "m" ? "h" : "m" })} className="ms-auto shrink-0 rounded-full border border-gold/40 bg-white px-3 py-1.5 font-kufi text-[11px] font-bold text-plum-700">
+              {order === "m" ? "ترتيب المصحف" : "ترتيب حفظي"} ⇅
+            </button>
+          )}
+        </div>
+        <div className="mb-3 flex items-center gap-1.5 overflow-x-auto">
+          <span className="shrink-0 text-[11px] font-bold text-silver-600">تقسيم السور الطويلة:</span>
+          {SURAH_UNITS.map((u) => (
+            <button key={u.key} type="button" onClick={() => onSet({ su: u.key })} className={chip(unit === u.key)}>
+              {u.label}
+            </button>
+          ))}
+        </div>
+
+        {shown.length === 0 && <p className="rounded-2xl bg-cream px-4 py-4 text-center text-xs font-bold text-silver-600">{filter === "due" ? "لا شيء حان وقته، ما شاء الله" : "لا شيء هنا"}</p>}
+        <div className="grid gap-2">
+          {shown.map((r) => {
+            const multi = r.parts.length > 0;
+            const isOpen = openRow === r.key;
+            return (
+              <div key={r.key}>
+                <button
+                  type="button"
+                  onClick={() => (multi ? setOpenRow(isOpen ? "" : r.key) : setPick(r))}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-gold/30 bg-white px-3.5 py-2.5 text-start transition active:scale-[0.99]"
+                >
+                  <i className={`h-3 w-3 shrink-0 rounded-full ${TONE_DOT[r.tone]}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-kufi text-base font-bold text-plum-800">{r.label}</span>
+                    <span className="block truncate text-[11px] text-silver-600">
+                      {sub(r)}
+                      {multi ? `، ${r.parts.length === 2 ? "قسمان" : r.parts.length <= 10 ? `${ar(r.parts.length)} أقسام` : `${ar(r.parts.length)} قسماً`}` : ""}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-cream px-2.5 py-1 text-[10.5px] font-bold text-plum-700">{facesOf(r.faces)}</span>
+                  {multi && <Icon name="chev" size={16} className={`shrink-0 text-gold transition ${isOpen ? "-rotate-90" : ""}`} />}
+                </button>
+                {multi && isOpen && (
+                  <div className="me-3 mt-1.5 grid gap-1.5 border-s-2 border-gold/30 ps-2.5">
+                    {r.parts.filter(match).map((p) => (
+                      <button key={p.key} type="button" onClick={() => setPick(p)} className="flex w-full items-center gap-2.5 rounded-xl border border-gold/20 bg-white px-3 py-2 text-start transition active:scale-[0.99]">
+                        <i className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT[p.tone]}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-kufi text-sm font-bold text-plum-800">{p.label}</span>
+                          <span className="block truncate text-[10.5px] text-silver-600">{sub(p)}</span>
+                        </span>
+                        <span className="shrink-0 text-[10.5px] font-bold text-silver-600">{facesOf(p.faces)}</span>
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => setPick(r)} className="rounded-xl bg-cream px-3 py-2 text-center font-kufi text-xs font-bold text-plum-700">
+                      راجعتُ السورة كلها
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-4 text-center text-[11px] leading-relaxed text-silver-600">تاريخ السورة هو يوم اكتملت مراجعتها كلها آخر مرة. وما تسجّلينه هنا يُحسب في دورتكِ وخريطتكِ.</p>
+      </div>
+
+      <Sheet open={!!pick} onClose={close} title={pick ? (pick.key.includes("-") ? surahName(pick.surah) : "سورة") : ""}>
+        {pick && (
+          <div>
+            <p className="font-kufi text-base font-bold leading-relaxed text-plum-800">{pick.key.includes("-") ? pick.label : rangeLabel(pick.from, pick.to)}</p>
+            <p className="mt-1 text-sm text-plum-700">
+              {facesOf(pick.faces)}، {sub(pick)}
+            </p>
+            {!rate ? (
+              <div className="mt-4 grid gap-2">
+                <PrimaryBtn onClick={() => setRate(true)}>{pick.last === today && pick.state === "done" ? "غيّري تقييمها" : "راجعتُها ✓"}</PrimaryBtn>
+                {onListen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pc = pick;
+                      close();
+                      onClose();
+                      onListen(pc.from, pc.to);
+                    }}
+                    className="w-full rounded-xl py-2 font-kufi text-sm font-bold text-plum-700 underline decoration-plum-200 underline-offset-4"
+                  >
+                    افتحيها في مسمّعي
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4">
+                <p className="text-center font-kufi text-sm font-bold text-plum-800">كيف كان حفظكِ؟</p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {RATINGS.map((x) => (
+                    <button
+                      key={x.key}
+                      type="button"
+                      onClick={() => {
+                        onMark(pick, x.key);
+                        close();
+                      }}
+                      className={`rounded-2xl border px-1 py-3 font-kufi text-sm font-bold transition active:scale-95 ${x.cls}`}
+                    >
+                      <span className="block text-lg">{x.icon}</span>
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-3 text-center text-[11px] leading-relaxed text-silver-600">تقييمكِ لكِ وحدكِ، ولا يؤثّر في درجاتكِ ولا نقاطكِ.</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </FullSheet>
   );
 }
 
